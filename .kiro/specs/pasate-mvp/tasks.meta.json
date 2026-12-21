@@ -10,7 +10,7 @@
     },
     "3.6 Escribir la prueba de propiedad de bolsas separadas": {
       "status": "passed",
-      "lastRunTimestamp": 1797893168461
+      "lastRunTimestamp": 1797896208458
     },
     "3.8 Escribir la prueba de propiedad de campos del cliente ignorados": {
       "status": "passed",
@@ -261,6 +261,18 @@
         "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797895373141
+      }
+    ],
+    "4. Checkpoint: permisos y reserva": [
+      {
+        "executionId": "37f9e997-c3f5-46a1-9c05-e5c8d72e59e0",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797895969990
+      },
+      {
+        "executionId": "37f9e997-c3f5-46a1-9c05-e5c8d72e59e0",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797896961245
       }
     ]
   }

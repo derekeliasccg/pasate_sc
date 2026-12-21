@@ -120,7 +120,7 @@ Reglas de ejecución:
     - **Property 4: Ida y vuelta de fecha y hora en Guayaquil**
     - **Validates: Requirements 6.8, 15.4**
 
-- [ ] 4. Checkpoint: permisos y reserva
+- [x] 4. Checkpoint: permisos y reserva
   - Verificar que pasan todas las pruebas. Recorrer manualmente: un estudiante UG ve el motivo en el evento Solo_Propia de ESPOL, su intento recibe 403 y luego reserva en el evento con UG invitada. Preguntar al usuario si hay dudas.
 
 ### Fase 3: Asistencia y conteos
