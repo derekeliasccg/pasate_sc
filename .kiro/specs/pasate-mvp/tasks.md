@@ -62,16 +62,16 @@ Reglas de ejecución:
 ### Fase 2: Permisos y reserva
 
 - [ ] 3. Reglas de elegibilidad, autorización y reserva completa
-  - [ ] 3.1 Implementar `elegibilidad.ts` en el core
+  - [x] 3.1 Implementar `elegibilidad.ts` en el core
     - Crear `clasificar`, `evaluarElegibilidad` con el reloj como parámetro, `ORDEN_MOTIVOS`, `ESTADO_HTTP_MOTIVO` y `TEXTO_MOTIVO`
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 8.10, 8.14_
   - [ ]* 3.2 Escribir la prueba de propiedad de clasificación
     - **Property 9: Clasificación interna o externa**
     - **Validates: Requirements 8.1**
-  - [ ] 3.3 Escribir la prueba de propiedad de precedencia de motivos
+  - [x] 3.3 Escribir la prueba de propiedad de precedencia de motivos
     - **Property 10: El motivo devuelto es el primero que aplica**
     - **Validates: Requirements 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9**
-  - [ ] 3.4 Integrar la elegibilidad en la API y crear el repositorio en memoria
+  - [x] 3.4 Integrar la elegibilidad en la API y crear el repositorio en memoria
     - Crear `repositorio/memoria.ts` con la misma interfaz y transacciones síncronas
     - Devolver la `elegibilidad` en el catálogo y la ficha. En `POST /reservas`: evaluar primero; ejecutar la transacción; ante `ConditionalCheckFailed` releer el evento y reevaluar; ante `TransactionConflict` reintentar hasta 5 veces y luego responder 503 `CONFLICTO_TEMPORAL`; responder 404 si el evento no existe
     - Usar el motivo como `codigo`, con el estado de `ESTADO_HTTP_MOTIVO`

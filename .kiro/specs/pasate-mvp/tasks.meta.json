@@ -1,5 +1,10 @@
 {
-  "pbtResults": {},
+  "pbtResults": {
+    "3.3 Escribir la prueba de propiedad de precedencia de motivos": {
+      "status": "passed",
+      "lastRunTimestamp": 1797891837192
+    }
+  },
   "executionHistory": {
     "1.1 Inicializar el repositorio y el monorepo": [
       {
@@ -117,6 +122,42 @@
         "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797889647416
+      }
+    ],
+    "3.1 Implementar `elegibilidad.ts` en el core": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797889705140
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797890667222
+      }
+    ],
+    "3.3 Escribir la prueba de propiedad de precedencia de motivos": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797890684157
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797891856489
+      }
+    ],
+    "3.4 Integrar la elegibilidad en la API y crear el repositorio en memoria": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797891884378
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797892631311
       }
     ]
   }
