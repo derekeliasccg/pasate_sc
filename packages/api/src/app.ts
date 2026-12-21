@@ -6,12 +6,13 @@
 //   autenticación (401 NO_AUTENTICADO) → carga del Registro_Cuenta (403 CUENTA_SIN_REGISTRO) → ruta.
 // Las rutas públicas (`/salud` y `/local/auth/*`) se saltan la autenticación.
 import { randomUUID } from 'node:crypto';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
+import { matchedRoutes } from 'hono/route';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { aRespuestaError, ErrorPasate } from '@pasate/core';
 import type { Dependencias, Entorno } from './contexto';
-import { hashSub } from './log';
+import { hashSub, RUTA_NO_ENCONTRADA } from './log';
 import { cuentaJson } from './presentacion';
 import { rutasEventos } from './rutas/eventos';
 
@@ -19,6 +20,17 @@ export type { Dependencias } from './contexto';
 
 export const CABECERA_ID_SOLICITUD = 'x-id-solicitud';
 const PREFIJO_IDENTIDAD_LOCAL = '/local/auth';
+
+/**
+ * Plantilla de la ruta que atiende la solicitud (p. ej. `/eventos/:id`), para los logs
+ * (Req. 16.10). Se toma del último handler coincidente con método concreto; los middleware
+ * (`app.use`, método `ALL`) no cuentan. Funciona también si la solicitud falla antes de
+ * llegar al handler (p. ej. 401). Sin handler, devuelve la etiqueta fija `NO_ENCONTRADA`.
+ */
+function plantillaDeRuta(c: Context): string {
+  const handler = matchedRoutes(c).findLast((r) => r.method !== 'ALL');
+  return handler?.path ?? RUTA_NO_ENCONTRADA;
+}
 
 export function createApp(deps: Dependencias): Hono<Entorno> {
   const app = new Hono<Entorno>();
@@ -46,7 +58,7 @@ export function createApp(deps: Dependencias): Hono<Entorno> {
       evento: 'solicitud',
       idSolicitud: c.var.idSolicitud,
       metodo: c.req.method,
-      ruta: c.req.path,
+      ruta: plantillaDeRuta(c),
       estado,
       duracionMs: Math.round(performance.now() - inicio),
       ...(codigo ? { codigo } : {}),

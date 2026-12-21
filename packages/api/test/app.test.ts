@@ -447,6 +447,33 @@ describe('Respuesta_Error y logs', () => {
   });
 });
 
+describe('Plantilla de ruta en los logs', () => {
+  it('R16.10 un correo en el segmento del id no llega a los logs y cada línea conserva su idSolicitud', async () => {
+    const correo = 'filtrado.prueba@ug.demo.test';
+    await repo.crearEvento(evento({ id: correo }));
+    const token = await login(personas.estUg);
+    lineasLog = [];
+
+    const casos: { ruta: string; init?: RequestInit; estado: number; plantilla: string }[] = [
+      { ruta: `/eventos/${correo}`, init: conToken(token), estado: 200, plantilla: '/eventos/:id' },
+      { ruta: `/eventos/otro.${correo}`, init: conToken(token), estado: 404, plantilla: '/eventos/:id' },
+      { ruta: `/eventos/${correo}/reservas`, init: json({}), estado: 401, plantilla: '/eventos/:id/reservas' },
+      { ruta: `/inexistente/${correo}`, init: conToken(token), estado: 404, plantilla: 'NO_ENCONTRADA' },
+    ];
+    for (const caso of casos) {
+      const res = await app.request(caso.ruta, caso.init);
+      expect(res.status, caso.ruta).toBe(caso.estado);
+      const idSolicitud = res.headers.get(CABECERA_ID_SOLICITUD);
+      const entrada = lineasLog
+        .map((l) => JSON.parse(l) as Record<string, unknown>)
+        .find((l) => l.evento === 'solicitud' && l.idSolicitud === idSolicitud);
+      expect(entrada, caso.ruta).toMatchObject({ ruta: caso.plantilla, estado: caso.estado });
+    }
+    expect(lineasLog).toHaveLength(casos.length);
+    expect(lineasLog.join('\n')).not.toContain(correo);
+  });
+});
+
 describe('CORS', () => {
   it('R1.13 solo acepta el origen configurado de la web', async () => {
     const propio = await app.request('/salud', { headers: { origin: ORIGEN } });

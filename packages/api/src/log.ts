@@ -9,7 +9,10 @@ export type EntradaLog =
       evento: 'solicitud';
       idSolicitud: string;
       metodo: string;
-      /** Ruta sin la cadena de consulta. */
+      /**
+       * Plantilla de la ruta (p. ej. `/eventos/:id`) o `NO_ENCONTRADA`. Nunca la ruta literal:
+       * sus segmentos pueden traer datos personales que el cliente puso por error.
+       */
       ruta: string;
       estado: number;
       duracionMs: number;
@@ -30,6 +33,9 @@ export type Logger = (entrada: EntradaLog) => void;
 export function crearLoggerJson(escribir: (linea: string) => void = (linea) => console.log(linea)): Logger {
   return (entrada) => escribir(JSON.stringify(entrada));
 }
+
+/** Etiqueta fija de los logs para solicitudes que no coinciden con ninguna ruta. */
+export const RUTA_NO_ENCONTRADA = 'NO_ENCONTRADA';
 
 /** Hash SHA-256 truncado del `sub`, para relacionar solicitudes sin registrar el identificador. */
 export function hashSub(sub: string): string {
