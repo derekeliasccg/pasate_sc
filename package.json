@@ -23,6 +23,7 @@
     "local:tabla": "tsx scripts/crear-tabla-local.ts",
     "dev": "tsx scripts/dev.ts",
     "api:local": "npm run dev -w @pasate/api",
+    "build:web": "npm run build -w @pasate/web",
     "seed:local": "tsx --env-file-if-exists=.env scripts/seed.ts --destino local",
     "reset:local": "tsx --env-file-if-exists=.env scripts/reset.ts --destino local"
   },

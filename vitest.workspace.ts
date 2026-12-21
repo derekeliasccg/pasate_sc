@@ -20,11 +20,14 @@ export const proyectos = [
     },
   }),
   defineProject({
+    // Reutiliza la configuración de Vite de la web (plugin de React).
+    extends: './packages/web/vite.config.ts',
     test: {
       name: 'web',
       root: './packages/web',
       include: ['src/**/*.test.{ts,tsx}'],
-      environment: 'node',
+      environment: 'jsdom',
+      setupFiles: ['./src/prueba/preparar.ts'],
     },
   }),
   defineProject({

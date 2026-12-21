@@ -1,0 +1,58 @@
+// Formas JSON de las respuestas de la Pasate_API (ver `packages/api/src/presentacion.ts`).
+// Las fechas viajan como ISO 8601 UTC.
+import type { Modalidad, Politica, Rol, TipoReserva, Universidad } from '@pasate/core';
+
+/** `GET /yo`: la Cuenta de la Sesion. La interfaz se decide con este `rol` (Req. 1.9). */
+export interface CuentaApi {
+  sub: string;
+  correo: string;
+  nombre: string;
+  apellido: string;
+  universidad: Universidad;
+  rol: Rol;
+  clubId?: string;
+  perfil: {
+    carrera?: string;
+    semestre?: number;
+    intereses: string[];
+    presentacion?: string;
+  };
+  esDemo: boolean;
+}
+
+export interface SedeApi {
+  campus: string;
+  lugar: string;
+}
+
+/** Evento del Catalogo y de la Ficha_Evento. */
+export interface EventoApi {
+  id: string;
+  titulo: string;
+  descripcion: string;
+  facilitador: { nombre: string; resena: string };
+  inicio: string;
+  fin: string;
+  modalidad: Modalidad;
+  sede?: SedeApi;
+  enlaceAcceso?: string;
+  instrucciones: string;
+  aforo: number;
+  politica: Politica;
+  invitadas: Universidad[];
+  cupoExterno: number;
+  cupoInterno: number;
+  disponibles: { internos: number; externos: number };
+  clubId: string;
+  universidadAnfitriona: Universidad;
+  esDemo: boolean;
+}
+
+/** `POST /eventos/:id/reservas` → 201. */
+export interface ReservaCreadaApi {
+  reserva: { eventoId: string; tipo: TipoReserva; creadaEn: string };
+  evento: Pick<EventoApi, 'id' | 'titulo' | 'inicio' | 'fin' | 'modalidad' | 'universidadAnfitriona'>;
+  sede?: SedeApi;
+  instrucciones: string;
+  enlaceAcceso?: string;
+}

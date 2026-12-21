@@ -1,6 +1,6 @@
 // Arranca el Entorno_Local: la Pasate_API (:3001) y, si existe, el servidor de Vite (:5173).
 // Uso: npm run dev   (requiere `npm run local:db` y `npm run seed:local`)
-// La web se arranca solo si `packages/web` define el script `dev` (lo agrega la tarea 1.6).
+// La web se arranca solo si `packages/web` define el script `dev` (Vite en :5173, con proxy /api).
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

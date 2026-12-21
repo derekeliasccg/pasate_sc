@@ -1,0 +1,55 @@
+// Cliente HTTP de la Pasate_API: agrega `Authorization: Bearer`, interpreta Respuesta_Error y
+// avisa a los suscriptores cuando la API responde 401 (la Sesion se limpia y se vuelve a /ingresar).
+import type { ClienteAuth } from '../auth/tipos';
+import { fetchGlobal, pedirJson, type FuncionFetch, type Resultado } from './http';
+import type { CuentaApi, EventoApi, ReservaCreadaApi } from './tipos';
+
+export interface ClienteApi {
+  pedir<T>(metodo: 'GET' | 'POST' | 'PUT', ruta: string, cuerpo?: unknown): Promise<Resultado<T>>;
+  obtenerYo(): Promise<Resultado<CuentaApi>>;
+  listarEventos(): Promise<Resultado<{ eventos: EventoApi[] }>>;
+  obtenerEvento(id: string): Promise<Resultado<{ evento: EventoApi }>>;
+  publicarEvento(datos: unknown): Promise<Resultado<{ evento: EventoApi }>>;
+  reservar(eventoId: string): Promise<Resultado<ReservaCreadaApi>>;
+  /** Registra una función que se llama ante cualquier 401. Devuelve la función para anular el registro. */
+  alNoAutenticado(fn: () => void): () => void;
+}
+
+export interface OpcionesClienteApi {
+  baseUrl: string;
+  auth: Pick<ClienteAuth, 'obtenerTokenAcceso'>;
+  fetch?: FuncionFetch;
+}
+
+export function crearClienteApi({ baseUrl, auth, fetch = fetchGlobal }: OpcionesClienteApi): ClienteApi {
+  const oyentes = new Set<() => void>();
+
+  async function pedir<T>(metodo: 'GET' | 'POST' | 'PUT', ruta: string, cuerpo?: unknown): Promise<Resultado<T>> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    const token = await auth.obtenerTokenAcceso();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const init: RequestInit = { method: metodo, headers };
+    if (cuerpo !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(cuerpo);
+    }
+    const r = await pedirJson<T>(fetch, `${baseUrl}${ruta}`, init);
+    if (!r.ok && r.error.estado === 401) for (const fn of [...oyentes]) fn();
+    return r;
+  }
+
+  const id = (valor: string) => encodeURIComponent(valor);
+
+  return {
+    pedir,
+    obtenerYo: () => pedir<CuentaApi>('GET', '/yo'),
+    listarEventos: () => pedir<{ eventos: EventoApi[] }>('GET', '/eventos'),
+    obtenerEvento: (eventoId) => pedir<{ evento: EventoApi }>('GET', `/eventos/${id(eventoId)}`),
+    publicarEvento: (datos) => pedir<{ evento: EventoApi }>('POST', '/eventos', datos),
+    reservar: (eventoId) => pedir<ReservaCreadaApi>('POST', `/eventos/${id(eventoId)}/reservas`),
+    alNoAutenticado(fn) {
+      oyentes.add(fn);
+      return () => oyentes.delete(fn);
+    },
+  };
+}

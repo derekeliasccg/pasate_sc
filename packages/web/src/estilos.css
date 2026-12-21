@@ -1,0 +1,301 @@
+/* Estilos mínimos de la tarea 1.6. El Sistema_Visual (tokens y componentes) llega en la tarea 12.1. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --texto: #1b1f24;
+  --texto-suave: #4a5260;
+  --fondo: #ffffff;
+  --fondo-suave: #f3f5f8;
+  --borde: #c9cfd8;
+  --primario: #0b5cad;
+  --primario-texto: #ffffff;
+  --error: #a4161a;
+  --exito: #1e6b34;
+  --tactil-min: 44px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  color: var(--texto);
+  background: var(--fondo);
+}
+
+body {
+  margin: 0;
+}
+
+.contenedor {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.contenedor-estrecho {
+  max-width: 480px;
+  padding-top: 32px;
+}
+
+main.contenedor {
+  padding-bottom: 32px;
+}
+
+h1 {
+  font-size: 1.6rem;
+  margin: 16px 0 8px;
+}
+
+h2 {
+  font-size: 1.2rem;
+  margin: 0 0 4px;
+}
+
+a {
+  color: var(--primario);
+}
+
+:focus-visible {
+  outline: 3px solid var(--primario);
+  outline-offset: 2px;
+}
+
+button {
+  min-height: var(--tactil-min);
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--primario);
+  color: var(--primario-texto);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.boton-secundario {
+  background: transparent;
+  color: var(--primario);
+  border: 1px solid var(--primario);
+}
+
+/* Cabecera y menú */
+.cabecera {
+  border-bottom: 1px solid var(--borde);
+  background: var(--fondo-suave);
+}
+
+.cabecera-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-top: 8px;
+}
+
+.marca {
+  font-weight: 700;
+  font-size: 1.2rem;
+}
+
+.usuario {
+  flex: 1;
+  color: var(--texto-suave);
+}
+
+.nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 0 8px;
+  list-style: none;
+}
+
+.nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil-min);
+  padding: 0 12px;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.nav a.active {
+  background: var(--primario);
+  color: var(--primario-texto);
+}
+
+.insignia {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 8px;
+  border: 1px solid var(--texto-suave);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--texto-suave);
+  vertical-align: middle;
+}
+
+/* Tarjetas y ficha */
+.lista-tarjetas {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 768px) {
+  .lista-tarjetas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tarjeta {
+  padding: 16px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+}
+
+.tarjeta p {
+  margin: 4px 0;
+}
+
+.meta {
+  color: var(--texto-suave);
+  overflow-wrap: anywhere;
+}
+
+.datos {
+  display: grid;
+  gap: 4px;
+  margin: 16px 0;
+}
+
+.datos dt {
+  font-weight: 600;
+  margin-top: 8px;
+}
+
+.datos dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.resena {
+  display: block;
+  color: var(--texto-suave);
+}
+
+.texto-largo {
+  white-space: pre-line;
+}
+
+.acciones {
+  margin: 16px 0;
+}
+
+/* Avisos */
+.aviso {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--fondo-suave);
+}
+
+.aviso-error {
+  border-left: 4px solid var(--error);
+  color: var(--error);
+}
+
+.aviso-exito {
+  border-left: 4px solid var(--exito);
+}
+
+.cargando {
+  color: var(--texto-suave);
+}
+
+/* Formularios */
+.formulario {
+  display: grid;
+  gap: 16px;
+}
+
+fieldset {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+legend {
+  padding: 0 4px;
+  font-weight: 700;
+}
+
+.campo {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.campo label {
+  font-weight: 600;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  min-height: var(--tactil-min);
+  padding: 8px 12px;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--fondo);
+}
+
+input[type='checkbox'] {
+  width: 24px;
+  min-height: 24px;
+}
+
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.grupo {
+  margin-bottom: 12px;
+}
+
+.opcion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tactil-min);
+}
+
+.error-campo {
+  margin: 0;
+  color: var(--error);
+  font-size: 0.9rem;
+}
+
+.ayuda {
+  margin: 0 0 8px;
+  color: var(--texto-suave);
+  font-size: 0.9rem;
+}
