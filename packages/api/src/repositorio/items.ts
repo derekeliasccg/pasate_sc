@@ -284,3 +284,16 @@ export function reservaAItem(r: Reserva, inicioEvento: Date): ItemReserva {
     esDemo: r.esDemo,
   };
 }
+
+export function itemAReserva(item: ItemReserva): Reserva {
+  return {
+    eventoId: item.eventoId,
+    sub: item.sub,
+    universidadEstudiante: item.universidadEstudiante,
+    universidadAnfitriona: item.universidadAnfitriona,
+    tipo: item.tipo,
+    creadaEn: new Date(item.creadaEn),
+    ...(item.asistenciaEn !== undefined ? { asistenciaEn: new Date(item.asistenciaEn) } : {}),
+    esDemo: item.esDemo,
+  };
+}

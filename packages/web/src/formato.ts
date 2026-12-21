@@ -55,7 +55,7 @@ export interface BolsaVisible {
 /**
  * Cupos disponibles que se muestran a la Sesion: a un Estudiante, solo su bolsa (interna si es de la
  * Universidad_Anfitriona, externa si no); al Organizador, ambas. Es solo presentación: la decisión
- * de reservar la toma la API. La tarea 3.4 la reemplaza por la `elegibilidad` que calcula la API.
+ * de reservar la toma la API, que ya envía `elegibilidad`; la tarea 3.9 la muestra junto al botón.
  */
 export function bolsasVisibles(cuenta: CuentaApi, e: EventoApi): BolsaVisible[] {
   const interna = { etiqueta: `Cupos para estudiantes de ${e.universidadAnfitriona}`, disponibles: e.disponibles.internos };

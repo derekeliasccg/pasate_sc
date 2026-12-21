@@ -17,6 +17,11 @@ export interface Dependencias {
   origenWeb: string;
   /** Rutas públicas de la Identidad_Local, montadas en `/local/auth` solo en el Entorno_Local. */
   rutasIdentidadLocal?: Hono;
+  /**
+   * Espera entre reintentos de la reserva tras un `TransactionConflict`. Por defecto, una espera
+   * aleatoria de 20–200 ms (`esperarReintentoAleatorio`); las pruebas inyectan una inmediata.
+   */
+  esperarReintento?: () => Promise<void>;
 }
 
 export interface Variables {

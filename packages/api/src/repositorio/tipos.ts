@@ -29,6 +29,10 @@ export interface Repositorio {
   obtenerEvento(id: string): Promise<EventoConCupos | null>;
   /** Eventos ordenados por inicio ascendente (GSI1 `EVENTOS`). */
   listarEventos(): Promise<EventoConCupos[]>;
+  /** Reserva del estudiante `sub` en el evento, o `null` (GetItem `EVENT#id` / `RES#sub`, lectura consistente). */
+  obtenerReserva(eventoId: string, sub: string): Promise<Reserva | null>;
+  /** Ids de los eventos en los que el estudiante `sub` tiene Reserva (Query GSI2 `USER#sub`). */
+  listarIdsEventosReservados(sub: string): Promise<string[]>;
   /** Crea la Reserva y descuenta un cupo de su bolsa en una sola transacción condicional (Req. 9.1). */
   reservar(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): Promise<ResultadoReserva>;
 }

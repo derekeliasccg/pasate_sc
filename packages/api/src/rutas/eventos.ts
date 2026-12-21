@@ -1,22 +1,24 @@
 // Rutas de eventos: catálogo, ficha, publicación y reserva.
 // Universidad, Rol y Club salen siempre de `c.var.cuenta` (Registro_Cuenta), nunca de la solicitud.
 import { randomUUID } from 'node:crypto';
-import type { Hono } from 'hono';
+import type { Context, Hono } from 'hono';
 import {
-  clasificar,
   errorDeValidacion,
   ErrorPasate,
   ESTADO_HTTP_MOTIVO,
+  evaluarElegibilidad,
   TEXTO_MOTIVO,
   validarEventoNuevo,
   type Club,
   type Evento,
   type Motivo,
   type RegistroCuenta,
+  type Reserva,
 } from '@pasate/core';
 import type { Dependencias, Entorno } from '../contexto';
 import { leerJson } from '../http';
-import { eventoJson } from '../presentacion';
+import { elegibilidadJson, eventoJson, type ElegibilidadJson } from '../presentacion';
+import { esperarReintentoAleatorio, MAX_INTENTOS_RESERVA } from '../reintentos';
 import type { EventoConCupos, Repositorio } from '../repositorio/tipos';
 
 /** Respuesta_Error de un Motivo_Restriccion: código, estado (Req. 8.10) y texto del Modulo_Reglas. */
@@ -25,6 +27,23 @@ function errorMotivo(motivo: Motivo, evento: Evento): ErrorPasate {
 }
 
 const noEncontrado = () => new ErrorPasate('NO_ENCONTRADO', 404, 'El evento no existe.');
+
+const conflictoTemporal = () =>
+  new ErrorPasate('CONFLICTO_TEMPORAL', 503, 'Hay mucha demanda en este evento. Intenta de nuevo en unos segundos.');
+
+/**
+ * Estado_Elegibilidad de la Sesion para un evento, con la misma función del Modulo_Reglas que
+ * decide la reserva (Req. 7.6). `cupos` son los contadores guardados del propio evento.
+ */
+function elegibilidadDe(cuenta: RegistroCuenta, e: EventoConCupos, yaReservado: boolean, ahora: Date): ElegibilidadJson {
+  return elegibilidadJson(evaluarElegibilidad(cuenta, e, e, yaReservado, ahora), cuenta, e);
+}
+
+/** Solo un Estudiante puede tener Reservas; a un Organizador no se le consulta. */
+async function tieneReserva(repo: Repositorio, cuenta: RegistroCuenta, eventoId: string): Promise<boolean> {
+  if (cuenta.rol !== 'ESTUDIANTE') return false;
+  return (await repo.obtenerReserva(eventoId, cuenta.sub)) !== null;
+}
 
 /** El Organizador_Anfitrion ve el Enlace_Acceso. La regla completa (con Reserva) es la tarea 3.9. */
 const esOrganizadorAnfitrion = (c: RegistroCuenta, e: Evento) => c.rol === 'ORGANIZADOR' && c.clubId === e.clubId;
@@ -46,18 +65,45 @@ function crearResolutorClubes(repo: Repositorio) {
 }
 
 export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
+  const esperarReintento = deps.esperarReintento ?? esperarReintentoAleatorio;
+
+  // Catálogo con la elegibilidad de la Sesion en cada evento (Req. 7.3, 7.6).
   app.get('/eventos', async (c) => {
-    const eventos = await deps.repo.listarEventos();
+    const cuenta = c.var.cuenta;
+    const [eventos, reservados] = await Promise.all([
+      deps.repo.listarEventos(),
+      cuenta.rol === 'ESTUDIANTE' ? deps.repo.listarIdsEventosReservados(cuenta.sub) : Promise.resolve([]),
+    ]);
+    const conReserva = new Set(reservados);
     const club = crearResolutorClubes(deps.repo);
     const clubes = await Promise.all(eventos.map((e) => club(e.clubId)));
-    return c.json({ eventos: eventos.map((e, i) => eventoJson(e, { conEnlace: false, club: clubes[i] ?? null })) });
+    return c.json({
+      eventos: eventos.map((e, i) =>
+        eventoJson(e, {
+          conEnlace: false,
+          club: clubes[i] ?? null,
+          elegibilidad: elegibilidadDe(cuenta, e, conReserva.has(e.id), c.var.ahora),
+        }),
+      ),
+    });
   });
 
+  // Ficha_Evento con la elegibilidad de la Sesion (Req. 7.5, 7.6).
   app.get('/eventos/:id', async (c) => {
+    const cuenta = c.var.cuenta;
     const evento = await deps.repo.obtenerEvento(c.req.param('id'));
     if (!evento) throw noEncontrado();
-    const club = await deps.repo.obtenerClub(evento.clubId);
-    return c.json({ evento: eventoJson(evento, { conEnlace: esOrganizadorAnfitrion(c.var.cuenta, evento), club }) });
+    const [club, yaReservado] = await Promise.all([
+      deps.repo.obtenerClub(evento.clubId),
+      tieneReserva(deps.repo, cuenta, evento.id),
+    ]);
+    return c.json({
+      evento: eventoJson(evento, {
+        conEnlace: esOrganizadorAnfitrion(cuenta, evento),
+        club,
+        elegibilidad: elegibilidadDe(cuenta, evento, yaReservado, c.var.ahora),
+      }),
+    });
   });
 
   // Publicación (Req. 6.1, 6.2, 6.17): club y universidad del Registro_Cuenta; las claves
@@ -76,54 +122,78 @@ export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
     const evento: Evento = { id: randomUUID(), ...r.datos, clubId: club.id, universidadAnfitriona: club.universidad, esDemo: false };
     await deps.repo.crearEvento(evento);
     const creado: EventoConCupos = { ...evento, reservasInternas: 0, reservasExternas: 0 };
-    return c.json({ evento: eventoJson(creado, { conEnlace: true, club }) }, 201);
-  });
-
-  // Reserva (Req. 8.1, 8.12): clasificación interna o externa y transacción condicional.
-  // Los motivos de política (Solo_Propia, invitadas) y los reintentos llegan en la tarea 3.4.
-  app.post('/eventos/:id/reservas', async (c) => {
-    const cuenta = c.var.cuenta;
-    const ahora = c.var.ahora;
-    const evento = await deps.repo.obtenerEvento(c.req.param('id'));
-    if (!evento) throw noEncontrado();
-    if (cuenta.rol !== 'ESTUDIANTE') throw errorMotivo('NO_ES_ESTUDIANTE', evento);
-    if (evento.inicio.getTime() <= ahora.getTime()) throw errorMotivo('EVENTO_INICIADO', evento);
-
-    const tipo = clasificar(cuenta.universidad, evento.universidadAnfitriona);
-    const r = await deps.repo.reservar(evento, cuenta, tipo, ahora);
-    if (!r.ok) {
-      if (r.causa === 'DUPLICADA') throw errorMotivo('YA_RESERVADO', evento);
-      if (r.causa === 'CONFLICTO') {
-        throw new ErrorPasate('CONFLICTO_TEMPORAL', 503, 'Hay mucha demanda en este evento. Intenta de nuevo.');
-      }
-      // CONDICION_EVENTO: releer para distinguir evento eliminado, iniciado o bolsa llena.
-      const actual = await deps.repo.obtenerEvento(evento.id);
-      if (!actual) throw noEncontrado();
-      if (actual.inicio.getTime() <= ahora.getTime()) throw errorMotivo('EVENTO_INICIADO', actual);
-      throw errorMotivo(tipo === 'INTERNA' ? 'CUPOS_INTERNOS_AGOTADOS' : 'CUPOS_EXTERNOS_AGOTADOS', actual);
-    }
-
-    const conEnlace = evento.modalidad !== 'PRESENCIAL' && evento.enlaceAcceso !== undefined;
     return c.json(
       {
-        reserva: {
-          eventoId: r.reserva.eventoId,
-          tipo: r.reserva.tipo,
-          creadaEn: r.reserva.creadaEn.toISOString(),
-        },
-        evento: {
-          id: evento.id,
-          titulo: evento.titulo,
-          inicio: evento.inicio.toISOString(),
-          fin: evento.fin.toISOString(),
-          modalidad: evento.modalidad,
-          universidadAnfitriona: evento.universidadAnfitriona,
-        },
-        ...(evento.sede ? { sede: { campus: evento.sede.campus, lugar: evento.sede.lugar } } : {}),
-        instrucciones: evento.instrucciones,
-        ...(conEnlace ? { enlaceAcceso: evento.enlaceAcceso } : {}),
+        evento: eventoJson(creado, {
+          conEnlace: true,
+          club,
+          elegibilidad: elegibilidadDe(cuenta, creado, false, c.var.ahora),
+        }),
       },
       201,
     );
   });
+
+  // Reserva (Req. 8, 9). Flujo:
+  //   1. 404 si el evento no existe (Req. 8.11).
+  //   2. Evaluar con `evaluarElegibilidad` y la reserva propia: un motivo → Respuesta_Error con
+  //      `codigo` = motivo y el estado de ESTADO_HTTP_MOTIVO (Req. 8.2–8.10, 20.3).
+  //   3. Transacción condicional (Req. 9.1). Si se cancela:
+  //      - DUPLICADA → 409 YA_RESERVADO.
+  //      - CONDICION_EVENTO → releer evento y reserva y reevaluar con el mismo `ahora`.
+  //      - CONFLICTO → espera aleatoria y reintento.
+  //      Hasta MAX_INTENTOS_RESERVA transacciones en total; luego 503 CONFLICTO_TEMPORAL.
+  // Ningún rechazo crea Reserva ni modifica cupos: solo la transacción escribe (Req. 9.5).
+  app.post('/eventos/:id/reservas', async (c) => {
+    const cuenta = c.var.cuenta;
+    const ahora = c.var.ahora;
+    const id = c.req.param('id');
+    let evento = await deps.repo.obtenerEvento(id);
+    if (!evento) throw noEncontrado();
+
+    for (let intentos = 0; ; ) {
+      const yaReservado = await tieneReserva(deps.repo, cuenta, evento.id);
+      const eleg = evaluarElegibilidad(cuenta, evento, evento, yaReservado, ahora);
+      if (eleg.estado === 'YA_RESERVADO') throw errorMotivo('YA_RESERVADO', evento);
+      if (eleg.estado === 'NO_PUEDE_RESERVAR') throw errorMotivo(eleg.motivo, evento);
+      if (intentos >= MAX_INTENTOS_RESERVA) throw conflictoTemporal();
+
+      intentos += 1;
+      const r = await deps.repo.reservar(evento, cuenta, eleg.tipo, ahora);
+      if (r.ok) return reservaCreada(c, evento, r.reserva);
+      if (r.causa === 'DUPLICADA') throw errorMotivo('YA_RESERVADO', evento);
+      if (r.causa === 'CONFLICTO' && intentos < MAX_INTENTOS_RESERVA) await esperarReintento();
+
+      // Releer el evento (lectura consistente) para reevaluar con los contadores actuales.
+      const actual = await deps.repo.obtenerEvento(id);
+      if (!actual) throw noEncontrado();
+      evento = actual;
+    }
+  });
+}
+
+/** 201 de una reserva creada: Sede, Instrucciones_Visitantes y, si aplica, Enlace_Acceso (Req. 8.12). */
+function reservaCreada(c: Context<Entorno>, evento: EventoConCupos, reserva: Reserva) {
+  const conEnlace = evento.modalidad !== 'PRESENCIAL' && evento.enlaceAcceso !== undefined;
+  return c.json(
+    {
+      reserva: {
+        eventoId: reserva.eventoId,
+        tipo: reserva.tipo,
+        creadaEn: reserva.creadaEn.toISOString(),
+      },
+      evento: {
+        id: evento.id,
+        titulo: evento.titulo,
+        inicio: evento.inicio.toISOString(),
+        fin: evento.fin.toISOString(),
+        modalidad: evento.modalidad,
+        universidadAnfitriona: evento.universidadAnfitriona,
+      },
+      ...(evento.sede ? { sede: { campus: evento.sede.campus, lugar: evento.sede.lugar } } : {}),
+      instrucciones: evento.instrucciones,
+      ...(conEnlace ? { enlaceAcceso: evento.enlaceAcceso } : {}),
+    },
+    201,
+  );
 }

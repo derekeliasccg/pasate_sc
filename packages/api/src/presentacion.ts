@@ -1,12 +1,56 @@
 // Forma JSON de las respuestas de la API. Las fechas viajan en ISO 8601 UTC.
-import { cupoInterno, type Club, type RegistroCuenta } from '@pasate/core';
+import {
+  capacidadDeBolsa,
+  clasificar,
+  cupoInterno,
+  TEXTO_MOTIVO,
+  type Club,
+  type CuentaAutorizada,
+  type Elegibilidad,
+  type Motivo,
+  type RegistroCuenta,
+  type TipoReserva,
+} from '@pasate/core';
 import type { EventoConCupos } from './repositorio/tipos';
+
+/**
+ * Estado_Elegibilidad tal como viaja en el Catalogo y la Ficha_Evento (Req. 7.6).
+ * - `tipo`: bolsa del estudiante (INTERNA o EXTERNA); se omite para organizadores.
+ * - `motivo` y `texto`: solo en NO_PUEDE_RESERVAR; YA_RESERVADO lleva solo `texto`.
+ * - `disponibles`: cupos libres en la bolsa del estudiante; `null` para organizadores.
+ */
+export interface ElegibilidadJson {
+  estado: Elegibilidad['estado'];
+  motivo?: Motivo;
+  texto?: string;
+  tipo?: TipoReserva;
+  disponibles: number | null;
+}
+
+/** Traduce el resultado de `evaluarElegibilidad` a JSON, completando la bolsa y los cupos libres. */
+export function elegibilidadJson(eleg: Elegibilidad, cuenta: CuentaAutorizada, e: EventoConCupos): ElegibilidadJson {
+  const esEstudiante = cuenta.rol === 'ESTUDIANTE';
+  const tipo = clasificar(cuenta.universidad, e.universidadAnfitriona);
+  const ocupados = tipo === 'INTERNA' ? e.reservasInternas : e.reservasExternas;
+  const libres = Math.max(0, capacidadDeBolsa(e, tipo) - ocupados);
+  const bolsa = esEstudiante ? { tipo } : {};
+  switch (eleg.estado) {
+    case 'PUEDE_RESERVAR':
+      return { estado: eleg.estado, tipo: eleg.tipo, disponibles: eleg.disponibles };
+    case 'YA_RESERVADO':
+      return { estado: eleg.estado, texto: TEXTO_MOTIVO.YA_RESERVADO(e), ...bolsa, disponibles: libres };
+    case 'NO_PUEDE_RESERVAR':
+      return { estado: eleg.estado, motivo: eleg.motivo, texto: eleg.texto, ...bolsa, disponibles: eleg.disponibles };
+  }
+}
 
 export interface OpcionesEventoJson {
   /** Incluir el Enlace_Acceso (solo a quien corresponde; Req. 7.10). */
   conEnlace: boolean;
   /** Club_Anfitrion resuelto; `null` si el club ya no existe en el Almacen_Datos. */
   club: Club | null;
+  /** Estado_Elegibilidad de la Sesion para este evento (`evaluarElegibilidad`). */
+  elegibilidad: ElegibilidadJson;
 }
 
 /** Datos públicos mínimos del Club_Anfitrion que acompañan a cada evento (Req. 7.3, 7.5). */
@@ -15,7 +59,7 @@ export function clubResumenJson(club: Club) {
 }
 
 /** Evento para el Catalogo y la Ficha_Evento, con los cupos disponibles de cada bolsa. */
-export function eventoJson(e: EventoConCupos, { conEnlace, club }: OpcionesEventoJson) {
+export function eventoJson(e: EventoConCupos, { conEnlace, club, elegibilidad }: OpcionesEventoJson) {
   const interno = cupoInterno(e);
   return {
     id: e.id,
@@ -40,6 +84,7 @@ export function eventoJson(e: EventoConCupos, { conEnlace, club }: OpcionesEvent
     club: club && club.id === e.clubId ? clubResumenJson(club) : null,
     universidadAnfitriona: e.universidadAnfitriona,
     esDemo: e.esDemo,
+    elegibilidad,
   };
 }
 

@@ -22,13 +22,15 @@ import {
   itemAClub,
   itemACuenta,
   itemAEvento,
+  itemAReserva,
   reservaAItem,
   type ItemClub,
   type ItemCredLocal,
   type ItemCuenta,
   type ItemEvento,
+  type ItemReserva,
 } from './items';
-import { INDICE_GSI1 } from './tabla';
+import { INDICE_GSI1, INDICE_GSI2 } from './tabla';
 import type { CredencialLocal, EventoConCupos, Repositorio, RepositorioCredLocal, ResultadoReserva } from './tipos';
 
 const CAMPO_CONTADOR: Readonly<Record<TipoReserva, 'reservasInternas' | 'reservasExternas'>> = {
@@ -101,6 +103,36 @@ export class RepositorioDynamo implements Repositorio, RepositorioCredLocal {
       inicio = r.LastEvaluatedKey;
     } while (inicio);
     return eventos;
+  }
+
+  async obtenerReserva(eventoId: string, sub: string): Promise<Reserva | null> {
+    // Lectura consistente: decide YA_RESERVADO antes de la transacción y al reevaluar.
+    const r = await this.doc.send(
+      new GetCommand({ TableName: this.tabla, Key: clave.reserva(eventoId, sub), ConsistentRead: true }),
+    );
+    return r.Item ? itemAReserva(r.Item as ItemReserva) : null;
+  }
+
+  async listarIdsEventosReservados(sub: string): Promise<string[]> {
+    // GSI2 `USER#sub` solo contiene Reservas (los eventos usan `CLUB#…`). Lectura eventual:
+    // solo alimenta la elegibilidad del catálogo; la reserva vuelve a comprobarlo con consistencia.
+    const ids: string[] = [];
+    let inicio: Record<string, unknown> | undefined;
+    do {
+      const r = await this.doc.send(
+        new QueryCommand({
+          TableName: this.tabla,
+          IndexName: INDICE_GSI2,
+          KeyConditionExpression: 'GSI2PK = :pk',
+          ExpressionAttributeValues: { ':pk': `USER#${sub}` },
+          ProjectionExpression: 'eventoId',
+          ExclusiveStartKey: inicio,
+        }),
+      );
+      for (const item of r.Items ?? []) ids.push((item as Pick<ItemReserva, 'eventoId'>).eventoId);
+      inicio = r.LastEvaluatedKey;
+    } while (inicio);
+    return ids;
   }
 
   async reservar(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): Promise<ResultadoReserva> {

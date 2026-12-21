@@ -1,0 +1,135 @@
+// Repositorio en memoria con la misma interfaz que RepositorioDynamo. Lo usan las pruebas de la
+// API y de propiedades. La reserva es indivisible: `reservarAhora` comprueba y escribe sin
+// `await` intermedios, así que dentro de un solo hilo ninguna otra operación se intercala.
+// Las condiciones replican las de la transacción de DynamoDB (`dynamo.ts`).
+import {
+  capacidadDeBolsa,
+  type Club,
+  type CuentaAutorizada,
+  type Evento,
+  type RegistroCuenta,
+  type Reserva,
+  type TipoReserva,
+} from '@pasate/core';
+import type {
+  CredencialLocal,
+  EventoConCupos,
+  Repositorio,
+  RepositorioCredLocal,
+  ResultadoReserva,
+} from './tipos';
+
+const CAMPO_CONTADOR: Readonly<Record<TipoReserva, 'reservasInternas' | 'reservasExternas'>> = {
+  INTERNA: 'reservasInternas',
+  EXTERNA: 'reservasExternas',
+};
+
+/** Datos de un intento de reserva, para el gancho de pruebas `antesDeReservar`. */
+export interface IntentoReserva {
+  evento: Evento;
+  cuenta: CuentaAutorizada;
+  tipo: TipoReserva;
+  ahora: Date;
+}
+
+/** Clave de una Reserva en el mapa `reservas`: `<eventoId>#<sub>` (equivale a `EVENT#id` / `RES#sub`). */
+export const claveReservaMemoria = (eventoId: string, sub: string) => `${eventoId}#${sub}`;
+
+/** Copia profunda para que nadie modifique el estado interno a través de un valor devuelto. */
+const copia = <T>(valor: T): T => structuredClone(valor);
+
+export class RepositorioMemoria implements Repositorio, RepositorioCredLocal {
+  readonly cuentas = new Map<string, RegistroCuenta>();
+  readonly clubes = new Map<string, Club>();
+  readonly eventos = new Map<string, EventoConCupos>();
+  readonly reservas = new Map<string, Reserva>();
+  /** Credenciales de la Identidad_Local, por correo en minúsculas. */
+  readonly credenciales = new Map<string, CredencialLocal>();
+
+  /**
+   * Gancho de pruebas que se ejecuta al empezar cada `reservar`, antes de comprobar las condiciones.
+   * Si devuelve `'CONFLICTO'`, la transacción se cancela sin cambios, como un `TransactionConflict`
+   * de DynamoDB. Puede modificar el estado (p. ej. con `reservarAhora`) para simular una carrera.
+   */
+  antesDeReservar: ((intento: IntentoReserva) => 'CONFLICTO' | void) | undefined;
+
+  async obtenerCredLocal(correo: string): Promise<CredencialLocal | null> {
+    const cred = this.credenciales.get(correo.trim().toLowerCase());
+    return cred ? copia(cred) : null;
+  }
+
+  async obtenerCuenta(sub: string): Promise<RegistroCuenta | null> {
+    const cuenta = this.cuentas.get(sub);
+    return cuenta ? copia(cuenta) : null;
+  }
+
+  async obtenerClub(id: string): Promise<Club | null> {
+    const club = this.clubes.get(id);
+    return club ? copia(club) : null;
+  }
+
+  async crearEvento(e: Evento): Promise<void> {
+    if (this.eventos.has(e.id)) {
+      const error = new Error('El evento ya existe.');
+      error.name = 'ConditionalCheckFailedException';
+      throw error;
+    }
+    this.eventos.set(e.id, { ...copia(e), reservasInternas: 0, reservasExternas: 0 });
+  }
+
+  async obtenerEvento(id: string): Promise<EventoConCupos | null> {
+    const e = this.eventos.get(id);
+    return e ? copia(e) : null;
+  }
+
+  async listarEventos(): Promise<EventoConCupos[]> {
+    return [...this.eventos.values()]
+      .sort((a, b) => a.inicio.getTime() - b.inicio.getTime() || a.id.localeCompare(b.id))
+      .map(copia);
+  }
+
+  async obtenerReserva(eventoId: string, sub: string): Promise<Reserva | null> {
+    const r = this.reservas.get(claveReservaMemoria(eventoId, sub));
+    return r ? copia(r) : null;
+  }
+
+  async listarIdsEventosReservados(sub: string): Promise<string[]> {
+    return [...this.reservas.values()].filter((r) => r.sub === sub).map((r) => r.eventoId);
+  }
+
+  async reservar(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): Promise<ResultadoReserva> {
+    if (this.antesDeReservar?.({ evento: e, cuenta: c, tipo, ahora }) === 'CONFLICTO') {
+      return { ok: false, causa: 'CONFLICTO' };
+    }
+    return this.reservarAhora(e, c, tipo, ahora);
+  }
+
+  /**
+   * Transacción síncrona: las mismas condiciones que `TransactWriteItems` en DynamoDB.
+   * 1. Sin Reserva previa del estudiante en el evento → si no, `DUPLICADA`.
+   * 2. El evento existe, el contador de su bolsa es menor que la capacidad y `inicio > ahora`
+   *    → si no, `CONDICION_EVENTO`.
+   * Solo si ambas se cumplen se guarda la Reserva y sube el contador de su bolsa (Req. 9.1, 9.5).
+   */
+  reservarAhora(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): ResultadoReserva {
+    const clave = claveReservaMemoria(e.id, c.sub);
+    if (this.reservas.has(clave)) return { ok: false, causa: 'DUPLICADA' };
+    const actual = this.eventos.get(e.id);
+    const campo = CAMPO_CONTADOR[tipo];
+    if (!actual || actual[campo] >= capacidadDeBolsa(e, tipo) || actual.inicio.getTime() <= ahora.getTime()) {
+      return { ok: false, causa: 'CONDICION_EVENTO' };
+    }
+    const reserva: Reserva = {
+      eventoId: e.id,
+      sub: c.sub,
+      universidadEstudiante: c.universidad,
+      universidadAnfitriona: e.universidadAnfitriona,
+      tipo,
+      creadaEn: new Date(ahora.getTime()),
+      esDemo: false,
+    };
+    actual[campo] += 1;
+    this.reservas.set(clave, reserva);
+    return { ok: true, reserva: copia(reserva) };
+  }
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Evento, Reserva } from '@pasate/core';
-import { eventoAItem, itemAEvento, reservaAItem } from './items';
+import { eventoAItem, itemAEvento, itemAReserva, reservaAItem } from './items';
 
 const evento: Evento = {
   id: 'ev-1',
@@ -68,5 +68,19 @@ describe('items de la tabla Pasate', () => {
       creadaEn: '2026-12-21T15:00:00.000Z',
       esDemo: false,
     });
+  });
+
+  it('R8.6 reserva → ítem → reserva conserva los datos y la asistencia', () => {
+    const reserva: Reserva = {
+      eventoId: 'ev-1',
+      sub: 'sub-ug',
+      universidadEstudiante: 'UG',
+      universidadAnfitriona: 'ESPOL',
+      tipo: 'EXTERNA',
+      creadaEn: new Date('2026-12-21T15:00:00.000Z'),
+      asistenciaEn: new Date('2026-12-22T15:10:00.000Z'),
+      esDemo: false,
+    };
+    expect(itemAReserva(reservaAItem(reserva, evento.inicio))).toEqual(reserva);
   });
 });

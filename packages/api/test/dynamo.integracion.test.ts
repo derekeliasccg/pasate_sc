@@ -199,6 +199,43 @@ describe('RepositorioDynamo contra DynamoDB Local', () => {
     expect(await repo.obtenerEvento(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 0 });
   });
 
+  it('R8.6 obtenerReserva devuelve la reserva propia o null', async () => {
+    const e = nuevoEvento();
+    await repo.crearEvento(e);
+    const est = estudiante('UG');
+    expect(await repo.obtenerReserva(e.id, est.sub)).toBeNull();
+
+    const r = await repo.reservar(e, est, 'EXTERNA', AHORA);
+    expect(r.ok).toBe(true);
+    expect(await repo.obtenerReserva(e.id, est.sub)).toEqual({
+      eventoId: e.id,
+      sub: est.sub,
+      universidadEstudiante: 'UG',
+      universidadAnfitriona: 'ESPOL',
+      tipo: 'EXTERNA',
+      creadaEn: AHORA,
+      esDemo: false,
+    });
+    expect(await repo.obtenerReserva(e.id, estudiante('UG').sub)).toBeNull();
+  });
+
+  it('R7.6 listarIdsEventosReservados devuelve solo los eventos reservados por el estudiante', async () => {
+    const a = nuevoEvento({ cupoExterno: 2 });
+    const b = nuevoEvento({ cupoExterno: 2 });
+    const sinReserva = nuevoEvento();
+    await Promise.all([a, b, sinReserva].map((e) => repo.crearEvento(e)));
+    const est = estudiante('UCSG');
+    const otro = estudiante('UG');
+    expect(await repo.listarIdsEventosReservados(est.sub)).toEqual([]);
+
+    expect((await repo.reservar(a, est, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.reservar(b, est, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.reservar(a, otro, 'EXTERNA', AHORA)).ok).toBe(true);
+
+    expect((await repo.listarIdsEventosReservados(est.sub)).sort()).toEqual([a.id, b.id].sort());
+    expect(await repo.listarIdsEventosReservados(otro.sub)).toEqual([a.id]);
+  });
+
   it('R9.1 reservar en un evento inexistente da CONDICION_EVENTO sin crear la reserva', async () => {
     const e = nuevoEvento();
     const est = estudiante('UG');

@@ -7,7 +7,8 @@ import { CABECERA_ID_SOLICITUD, createApp } from '../src/app';
 import { hashearContrasena } from '../src/identidad/hashLocal';
 import { crearIdentidadLocal, DURACION_TOKEN_SEGUNDOS } from '../src/identidad/local';
 import { crearLoggerJson } from '../src/log';
-import { RepositorioPrueba } from './apoyo/repoPrueba';
+import { MAX_INTENTOS_RESERVA } from '../src/reintentos';
+import { claveReservaMemoria, RepositorioMemoria } from '../src/repositorio/memoria';
 
 const ENV_LOCAL = { PASATE_ENTORNO: 'local', PASATE_IDENTIDAD: 'local' };
 const ORIGEN = 'http://localhost:5173';
@@ -80,11 +81,13 @@ const formularioEvento = (cambios: Record<string, unknown> = {}) => ({
   ...cambios,
 });
 
-let repo: RepositorioPrueba;
+let repo: RepositorioMemoria;
 let ahora: Date;
 let lineasLog: string[];
+/** Esperas entre reintentos de la reserva; la espera inyectada no duerme. */
+let esperas: number;
 let app: ReturnType<typeof createApp>;
-let personas: Record<'orgEspol' | 'orgUg' | 'estEspol' | 'estUg' | 'sinRegistro', Persona>;
+let personas: Record<'orgEspol' | 'orgUg' | 'estEspol' | 'estUg' | 'estUcsg' | 'sinRegistro', Persona>;
 
 async function registrar(c: RegistroCuenta, conRegistro = true, clave = contrasena()): Promise<Persona> {
   const { hash, sal } = await hashearContrasena(clave);
@@ -102,6 +105,9 @@ function crearAppPrueba(r = repo) {
     reloj: () => ahora,
     log: crearLoggerJson((l) => lineasLog.push(l)),
     origenWeb: ORIGEN,
+    esperarReintento: async () => {
+      esperas += 1;
+    },
   });
 }
 
@@ -122,19 +128,28 @@ async function login(p: Persona, a = app): Promise<string> {
 }
 
 beforeEach(async () => {
-  repo = new RepositorioPrueba();
+  repo = new RepositorioMemoria();
   ahora = new Date(INICIO);
   lineasLog = [];
+  esperas = 0;
   repo.clubes.set(clubEspol.id, clubEspol);
   repo.clubes.set(clubUg.id, clubUg);
-  const [orgEspol, orgUg, estEspol, estUg, sinRegistro] = await Promise.all([
+  const [orgEspol, orgUg, estEspol, estUg, estUcsg, sinRegistro] = await Promise.all([
     registrar(cuenta({ correo: 'org.prueba@espol.demo.test', nombre: 'Orfelina', apellido: 'Pruebas', universidad: 'ESPOL', rol: 'ORGANIZADOR', clubId: clubEspol.id })),
     registrar(cuenta({ correo: 'org.prueba@ug.demo.test', nombre: 'Ubaldo', apellido: 'Ensayo', universidad: 'UG', rol: 'ORGANIZADOR', clubId: clubUg.id })),
     registrar(cuenta({ correo: 'est.prueba@espol.demo.test', nombre: 'Eulalia', apellido: 'Interna', universidad: 'ESPOL', rol: 'ESTUDIANTE' })),
     registrar(cuenta({ correo: 'est.prueba@ug.demo.test', nombre: 'Gumersindo', apellido: 'Externo', universidad: 'UG', rol: 'ESTUDIANTE' })),
+    registrar(cuenta({ correo: 'est.prueba@ucsg.demo.test', nombre: 'Casimira', apellido: 'Visitante', universidad: 'UCSG', rol: 'ESTUDIANTE' })),
     registrar(cuenta({ correo: 'sin.registro@ucsg.demo.test', nombre: 'Sinforoso', apellido: 'Huerfano', universidad: 'UCSG', rol: 'ESTUDIANTE' }), false),
   ]);
-  personas = { orgEspol: orgEspol!, orgUg: orgUg!, estEspol: estEspol!, estUg: estUg!, sinRegistro: sinRegistro! };
+  personas = {
+    orgEspol: orgEspol!,
+    orgUg: orgUg!,
+    estEspol: estEspol!,
+    estUg: estUg!,
+    estUcsg: estUcsg!,
+    sinRegistro: sinRegistro!,
+  };
   app = crearAppPrueba();
 });
 
@@ -404,6 +419,204 @@ describe('Reservas', () => {
   });
 });
 
+interface ElegibilidadRespuesta {
+  estado: string;
+  motivo?: string;
+  texto?: string;
+  tipo?: string;
+  disponibles: number | null;
+}
+
+/** Ocupa cupos directamente en el repositorio con estudiantes sin sesión (no pasan por la API). */
+function ocupar(e: Evento, universidad: RegistroCuenta['universidad'], n: number): void {
+  for (let i = 0; i < n; i++) {
+    const tipo = universidad === e.universidadAnfitriona ? 'INTERNA' : 'EXTERNA';
+    const r = repo.reservarAhora(e, { sub: randomUUID(), universidad, rol: 'ESTUDIANTE' }, tipo, ahora);
+    expect(r.ok).toBe(true);
+  }
+}
+
+async function fichaDe(token: string, eventoId: string): Promise<ElegibilidadRespuesta> {
+  const res = await app.request(`/eventos/${eventoId}`, conToken(token));
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { evento: { elegibilidad: ElegibilidadRespuesta } }).evento.elegibilidad;
+}
+
+async function catalogoDe(token: string, eventoId: string): Promise<ElegibilidadRespuesta | undefined> {
+  const res = await app.request('/eventos', conToken(token));
+  expect(res.status).toBe(200);
+  const { eventos } = (await res.json()) as { eventos: { id: string; elegibilidad: ElegibilidadRespuesta }[] };
+  return eventos.find((x) => x.id === eventoId)?.elegibilidad;
+}
+
+async function reservarComo(token: string, eventoId: string, cuerpo: unknown = {}) {
+  const res = await app.request(`/eventos/${eventoId}/reservas`, json(cuerpo, token));
+  return { estado: res.status, cuerpo: (await res.json()) as Record<string, unknown> };
+}
+
+/**
+ * R7.6: la ficha y el catálogo muestran el motivo que luego devuelve la reserva, con el estado de
+ * ESTADO_HTTP_MOTIVO y el mismo texto; el rechazo no crea Reserva ni cambia los contadores (R9.5).
+ */
+async function esperarRechazo(p: Persona, e: Evento, motivo: string, estadoHttp: 403 | 409, cuerpo: unknown = {}) {
+  const token = await login(p);
+  const antes = structuredClone(repo.eventos.get(e.id));
+  const reservasAntes = repo.reservas.size;
+
+  const ficha = await fichaDe(token, e.id);
+  expect(ficha).toMatchObject({ estado: 'NO_PUEDE_RESERVAR', motivo });
+  expect(await catalogoDe(token, e.id)).toEqual(ficha);
+
+  const r = await reservarComo(token, e.id, cuerpo);
+  expect(r.estado).toBe(estadoHttp);
+  expect(r.cuerpo).toMatchObject({ codigo: motivo, mensaje: ficha.texto });
+  expect(Object.keys(r.cuerpo).sort()).toEqual(['codigo', 'idSolicitud', 'mensaje']);
+  expect(repo.reservas.size).toBe(reservasAntes);
+  expect(repo.reservas.has(claveReservaMemoria(e.id, p.cuenta.sub))).toBe(false);
+  expect(repo.eventos.get(e.id)).toEqual(antes);
+  return token;
+}
+
+describe('Elegibilidad en el catálogo, la ficha y la reserva', () => {
+  it('R8.2 R7.6 un organizador ve NO_ES_ESTUDIANTE sin bolsa ni cupos y la reserva responde 403', async () => {
+    const e = evento({ clubId: clubUg.id, universidadAnfitriona: 'UG' });
+    await repo.crearEvento(e);
+    await esperarRechazo(personas.orgEspol, e, 'NO_ES_ESTUDIANTE', 403);
+    expect(await fichaDe(await login(personas.orgEspol), e.id)).toEqual({
+      estado: 'NO_PUEDE_RESERVAR',
+      motivo: 'NO_ES_ESTUDIANTE',
+      texto: 'Solo los estudiantes pueden reservar.',
+      disponibles: null,
+    });
+  });
+
+  it('R8.3 R7.6 un evento ya iniciado responde 409 EVENTO_INICIADO', async () => {
+    const e = evento({ inicio: new Date(INICIO.getTime() - 60_000), fin: new Date(INICIO.getTime() + 3_600_000) });
+    await repo.crearEvento(e);
+    await esperarRechazo(personas.estEspol, e, 'EVENTO_INICIADO', 409);
+  });
+
+  it('R8.4 R7.6 un estudiante UG en un evento Solo_Propia de ESPOL recibe 403 SOLO_UNIVERSIDAD_ANFITRIONA', async () => {
+    const e = evento({ politica: 'SOLO_PROPIA', cupoExterno: 0 });
+    await repo.crearEvento(e);
+    await esperarRechazo(personas.estUg, e, 'SOLO_UNIVERSIDAD_ANFITRIONA', 403);
+    expect((await reservarComo(await login(personas.estEspol), e.id)).estado).toBe(201);
+  });
+
+  it('R8.5 R8.10 R1.6 UCSG no ocupa el único cupo externo de un evento que invita solo a UG; luego UG lo toma', async () => {
+    const e = evento({ politica: 'INVITADAS', invitadas: ['UG'], cupoExterno: 1 });
+    await repo.crearEvento(e);
+    // La universidad inyectada en el cuerpo no cambia la decisión.
+    await esperarRechazo(personas.estUcsg, e, 'UNIVERSIDAD_NO_INVITADA', 403, { universidad: 'UG' });
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasExternas: 0 });
+
+    const tokenUg = await login(personas.estUg);
+    expect(await fichaDe(tokenUg, e.id)).toEqual({ estado: 'PUEDE_RESERVAR', tipo: 'EXTERNA', disponibles: 1 });
+    const r = await reservarComo(tokenUg, e.id);
+    expect(r.estado).toBe(201);
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasExternas: 1, reservasInternas: 0 });
+  });
+
+  it('R8.6 R7.6 tras reservar, la ficha muestra YA_RESERVADO y repetir responde 409 YA_RESERVADO', async () => {
+    const e = evento();
+    await repo.crearEvento(e);
+    const token = await login(personas.estUg);
+    expect(await fichaDe(token, e.id)).toEqual({ estado: 'PUEDE_RESERVAR', tipo: 'EXTERNA', disponibles: 2 });
+    expect((await reservarComo(token, e.id)).estado).toBe(201);
+
+    const ficha = await fichaDe(token, e.id);
+    expect(ficha).toEqual({ estado: 'YA_RESERVADO', texto: 'Ya tienes una reserva en este evento.', tipo: 'EXTERNA', disponibles: 1 });
+    expect(await catalogoDe(token, e.id)).toEqual(ficha);
+    const r = await reservarComo(token, e.id);
+    expect(r.estado).toBe(409);
+    expect(r.cuerpo).toMatchObject({ codigo: 'YA_RESERVADO', mensaje: ficha.texto });
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasExternas: 1 });
+  });
+
+  it('R8.7 R7.6 un interno con el cupo interno lleno recibe 409 CUPOS_INTERNOS_AGOTADOS aunque quede cupo externo', async () => {
+    const e = evento({ aforo: 3, cupoExterno: 1 });
+    await repo.crearEvento(e);
+    ocupar(e, 'ESPOL', 2);
+    await esperarRechazo(personas.estEspol, e, 'CUPOS_INTERNOS_AGOTADOS', 409);
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasInternas: 2, reservasExternas: 0 });
+    expect((await reservarComo(await login(personas.estUg), e.id)).estado).toBe(201);
+  });
+
+  it('R8.8 R7.6 un externo con el cupo externo lleno recibe 409 CUPOS_EXTERNOS_AGOTADOS aunque quede cupo interno', async () => {
+    const e = evento({ aforo: 3, cupoExterno: 1 });
+    await repo.crearEvento(e);
+    ocupar(e, 'UCSG', 1);
+    await esperarRechazo(personas.estUg, e, 'CUPOS_EXTERNOS_AGOTADOS', 409);
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 1 });
+    expect((await reservarComo(await login(personas.estEspol), e.id)).estado).toBe(201);
+  });
+
+  it('R8.11 la ficha y la reserva de un evento inexistente responden 404 NO_ENCONTRADO', async () => {
+    const token = await login(personas.estUg);
+    const ficha = await app.request('/eventos/no-existe', conToken(token));
+    expect(ficha.status).toBe(404);
+    const r = await reservarComo(token, 'no-existe');
+    expect(r.estado).toBe(404);
+    expect(r.cuerpo.codigo).toBe('NO_ENCONTRADO');
+    expect(repo.reservas.size).toBe(0);
+  });
+});
+
+describe('Transacción de reserva: reintentos y carreras', () => {
+  it(`R9.5 ${MAX_INTENTOS_RESERVA} conflictos seguidos responden 503 CONFLICTO_TEMPORAL sin cambios`, async () => {
+    const e = evento();
+    await repo.crearEvento(e);
+    let intentos = 0;
+    repo.antesDeReservar = () => {
+      intentos += 1;
+      return 'CONFLICTO';
+    };
+    const r = await reservarComo(await login(personas.estUg), e.id);
+    expect(r.estado).toBe(503);
+    expect(r.cuerpo.codigo).toBe('CONFLICTO_TEMPORAL');
+    expect(intentos).toBe(MAX_INTENTOS_RESERVA);
+    expect(esperas).toBe(MAX_INTENTOS_RESERVA - 1);
+    expect(repo.reservas.size).toBe(0);
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 0 });
+  });
+
+  it('R9.1 dos conflictos y luego éxito responden 201 con una sola reserva y un solo cupo descontado', async () => {
+    const e = evento();
+    await repo.crearEvento(e);
+    let intentos = 0;
+    repo.antesDeReservar = () => {
+      intentos += 1;
+      return intentos <= 2 ? 'CONFLICTO' : undefined;
+    };
+    const r = await reservarComo(await login(personas.estUg), e.id);
+    expect(r.estado).toBe(201);
+    expect(intentos).toBe(3);
+    expect(esperas).toBe(2);
+    expect(repo.reservas.size).toBe(1);
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 1 });
+  });
+
+  it('R9.1 R8.8 si otro estudiante toma el último cupo entre la evaluación y la transacción, responde 409 CUPOS_EXTERNOS_AGOTADOS', async () => {
+    const e = evento({ cupoExterno: 1 });
+    await repo.crearEvento(e);
+    const rival = { sub: randomUUID(), universidad: 'UCSG' as const, rol: 'ESTUDIANTE' as const };
+    let intentos = 0;
+    repo.antesDeReservar = ({ evento: ev, tipo, ahora: momento }) => {
+      intentos += 1;
+      if (intentos === 1) expect(repo.reservarAhora(ev, rival, tipo, momento).ok).toBe(true);
+    };
+    const token = await login(personas.estUg);
+    const r = await reservarComo(token, e.id);
+    expect(r.estado).toBe(409);
+    expect(r.cuerpo.codigo).toBe('CUPOS_EXTERNOS_AGOTADOS');
+    expect(intentos).toBe(1);
+    expect(esperas).toBe(0);
+    expect(repo.reservas.has(claveReservaMemoria(e.id, personas.estUg.cuenta.sub))).toBe(false);
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasExternas: 1, reservasInternas: 0 });
+    expect(await fichaDe(token, e.id)).toMatchObject({ estado: 'NO_PUEDE_RESERVAR', motivo: 'CUPOS_EXTERNOS_AGOTADOS', disponibles: 0 });
+  });
+});
+
 describe('Respuesta_Error y logs', () => {
   it('R20.1 R20.5 la Respuesta_Error lleva el idSolicitud de la cabecera y del log', async () => {
     const res = await app.request('/yo');
@@ -415,7 +628,7 @@ describe('Respuesta_Error y logs', () => {
   });
 
   it('R20.4 un error no previsto responde 500 ERROR_INTERNO sin el mensaje original', async () => {
-    const roto = new RepositorioPrueba();
+    const roto = new RepositorioMemoria();
     for (const [k, v] of repo.credenciales) roto.credenciales.set(k, v);
     roto.obtenerCuenta = async () => {
       throw new Error('detalle interno secreto');

@@ -94,6 +94,7 @@ export const EVENTO_PUBLICO: EventoApi = {
   club: { id: 'demo-club-espol-robotica', nombre: 'Club de Robótica Ficticio', tipo: 'CLUB' },
   universidadAnfitriona: 'ESPOL',
   esDemo: true,
+  elegibilidad: { estado: 'PUEDE_RESERVAR', tipo: 'EXTERNA', disponibles: 5 },
 };
 
 export function renderizarApp(ruta: string, opciones: { fetch: FuncionFetch; token: string | null }) {

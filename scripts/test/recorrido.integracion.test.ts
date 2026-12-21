@@ -157,6 +157,7 @@ describe('Recorrido mínimo por HTTP contra el servidor local', () => {
       club: { id: ID_CLUB.ESPOL, nombre: clubEspol?.nombre, tipo: clubEspol?.tipo },
       cupoExterno: 3,
       disponibles: { internos: 7, externos: 3 },
+      elegibilidad: { estado: 'NO_PUEDE_RESERVAR', motivo: 'NO_ES_ESTUDIANTE', disponibles: null },
     });
     const eventoId = r.cuerpo.evento.id as string;
 
@@ -170,6 +171,10 @@ describe('Recorrido mínimo por HTTP contra el servidor local', () => {
     const eventoId = publicado.cuerpo.evento.id as string;
     const token = await iniciarSesion(ESTUDIANTE_UG);
 
+    // R7.6: antes de reservar, la ficha dice que puede reservar en la bolsa externa.
+    const antes = await pedir(`/eventos/${eventoId}`, { token });
+    expect(antes.cuerpo.evento.elegibilidad).toEqual({ estado: 'PUEDE_RESERVAR', tipo: 'EXTERNA', disponibles: 3 });
+
     const r = await pedir(`/eventos/${eventoId}/reservas`, { token, cuerpo: {} });
     expect(r.estado).toBe(201);
     expect(r.cuerpo).toMatchObject({
@@ -181,6 +186,11 @@ describe('Recorrido mínimo por HTTP contra el servidor local', () => {
     const ficha = await pedir(`/eventos/${eventoId}`, { token });
     expect(ficha.estado).toBe(200);
     expect(ficha.cuerpo.evento.disponibles).toEqual({ internos: 7, externos: 2 });
+    expect(ficha.cuerpo.evento.elegibilidad).toMatchObject({ estado: 'YA_RESERVADO', tipo: 'EXTERNA', disponibles: 2 });
+
+    const repetida = await pedir(`/eventos/${eventoId}/reservas`, { token, cuerpo: {} });
+    expect(repetida.estado).toBe(409);
+    expect(repetida.cuerpo.codigo).toBe('YA_RESERVADO');
 
     const item = await doc.send(new GetCommand({ TableName: tabla, Key: clave.evento(eventoId), ConsistentRead: true }));
     expect(item.Item).toMatchObject({ reservasExternas: 1, reservasInternas: 0 });
