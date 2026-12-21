@@ -195,6 +195,12 @@ button:disabled {
   color: var(--texto-suave);
 }
 
+/* Cupos que esperan una ficha actualizada tras reservar o tras un rechazo. */
+.datos dd.pendiente {
+  color: var(--texto-suave);
+  font-style: italic;
+}
+
 .texto-largo {
   white-space: pre-line;
 }

@@ -422,6 +422,86 @@ describe('Estado_Elegibilidad y motivo de restricción', () => {
     expect(screen.getByRole('link', { name: 'https://example.com/sala-demo' })).toBeTruthy();
   });
 
+  const ERROR_500 = { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.', idSolicitud: 'id-500' };
+  const RESERVA_CREADA = {
+    reserva: { eventoId: EVENTO_PUBLICO.id, tipo: 'EXTERNA', creadaEn: '2029-12-01T12:00:00.000Z' },
+    evento: {
+      id: EVENTO_PUBLICO.id,
+      titulo: EVENTO_PUBLICO.titulo,
+      inicio: EVENTO_PUBLICO.inicio,
+      fin: EVENTO_PUBLICO.fin,
+      modalidad: 'PRESENCIAL',
+      universidadAnfitriona: 'ESPOL',
+    },
+    sede: { campus: 'Campus Prosperina', lugar: 'Edificio 11, aula 201' },
+    instrucciones: 'Ingresa por la garita principal con tu cédula.',
+  };
+
+  /** Ficha que se lee bien la primera vez y falla (500) en toda relectura posterior. */
+  const fetchConRelecturaFallida = (post: () => Response) => {
+    let lecturas = 0;
+    return crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      [`GET /api/eventos/${EVENTO_PUBLICO.id}`]: () =>
+        lecturas++ === 0 ? respuestaJson(200, { evento: EVENTO_PUBLICO }) : respuestaJson(500, ERROR_500),
+      [`POST /api/eventos/${EVENTO_PUBLICO.id}/reservas`]: post,
+    });
+  };
+
+  const lecturasDeFicha = (fetch: ReturnType<typeof crearFetchFalso>) =>
+    fetch.llamadas.filter((l) => l.metodo === 'GET' && l.url === `/api/eventos/${EVENTO_PUBLICO.id}`).length;
+
+  it('R7.7 R10.3 tras un 201 con la relectura fallida, la etiqueta dice "Ya reservaste" y los cupos quedan pendientes', async () => {
+    const usuario = userEvent.setup();
+    const fetch = fetchConRelecturaFallida(() => respuestaJson(201, RESERVA_CREADA));
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch, token: 'tok' });
+
+    expect(await screen.findByText('Puedes reservar')).toBeTruthy();
+    await usuario.click(screen.getByRole('button', { name: 'Reservar' }));
+
+    const aviso = await screen.findByRole('alert');
+    expect(aviso.textContent).toMatch(/No pudimos actualizar los cupos disponibles/);
+    expect(screen.queryByText('Puedes reservar')).toBeNull();
+    expect(etiquetaCon('Ya reservaste').textContent).toBe('Ya reservaste');
+    expect(screen.getByRole('status', { name: '¡Reserva confirmada!' })).toBeTruthy();
+    expect(screen.getByText('Cupos para ti').nextElementSibling?.textContent).toBe('Pendiente de actualizar');
+
+    await usuario.click(within(aviso).getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => expect(lecturasDeFicha(fetch)).toBe(3));
+    expect(screen.queryByText('Puedes reservar')).toBeNull();
+    expect(screen.getByText('Ya reservaste')).toBeTruthy();
+    expect(fetch.llamadas.filter((l) => l.metodo === 'POST')).toHaveLength(1);
+  });
+
+  it('R7.7 R10.4 tras un 409 CUPOS_EXTERNOS_AGOTADOS con la relectura fallida, la etiqueta muestra el motivo y los cupos quedan pendientes', async () => {
+    const usuario = userEvent.setup();
+    const TEXTO_AGOTADOS = 'Ya no quedan cupos para otras universidades.';
+    const fetch = fetchConRelecturaFallida(() =>
+      respuestaJson(409, { codigo: 'CUPOS_EXTERNOS_AGOTADOS', mensaje: TEXTO_AGOTADOS, idSolicitud: 'id-409' }),
+    );
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch, token: 'tok' });
+
+    expect(await screen.findByText('Puedes reservar')).toBeTruthy();
+    expect(screen.getByText('Cupos para ti').nextElementSibling?.textContent).toBe('5 (externos)');
+    await usuario.click(screen.getByRole('button', { name: 'Reservar' }));
+
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    expect(screen.queryByText('Puedes reservar')).toBeNull();
+    expect(etiquetaCon('No puedes reservar.').textContent).toBe(`No puedes reservar. ${TEXTO_AGOTADOS}`);
+    expect(screen.getByText('Cupos para ti').nextElementSibling?.textContent).toBe('Pendiente de actualizar');
+    expect(screen.queryByText('5 (externos)')).toBeNull();
+    // El botón sigue visible para el estudiante (Req. 7.8).
+    expect(screen.getByRole('button', { name: 'Reservar' })).toBeTruthy();
+
+    const avisoLectura = screen.getAllByRole('alert').find((a) => /No pudimos actualizar/.test(a.textContent ?? ''))!;
+    await usuario.click(within(avisoLectura).getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => expect(lecturasDeFicha(fetch)).toBe(3));
+    expect(etiquetaCon('No puedes reservar.').textContent).toBe(`No puedes reservar. ${TEXTO_AGOTADOS}`);
+    expect(fetch.llamadas.filter((l) => l.metodo === 'POST')).toHaveLength(1);
+  });
+
   it('R7.10 la ficha no muestra enlace de acceso si la API no lo envía', async () => {
     const virtual = { ...EVENTO_PUBLICO, modalidad: 'VIRTUAL' as const, sede: undefined };
     const fetch = crearFetchFalso({
