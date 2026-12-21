@@ -5,5 +5,6 @@ services:
     image: amazon/dynamodb-local:latest
     container_name: pasate-dynamodb
     command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    # Solo en la interfaz local: otros equipos de la red no acceden a la tabla demo.
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
