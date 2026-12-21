@@ -155,6 +155,53 @@ describe('Catálogo y ficha', () => {
     expect(fetch.llamadas.filter((l) => l.metodo === 'POST')).toHaveLength(1);
   });
 
+  it('R10.3 si la recarga tras reservar falla, la confirmación sigue visible y se puede reintentar solo la lectura', async () => {
+    const usuario = userEvent.setup();
+    const actualizado = { ...EVENTO_PUBLICO, disponibles: { internos: 15, externos: 4 } };
+    const lecturas = [
+      () => respuestaJson(200, { evento: EVENTO_PUBLICO }),
+      () => respuestaJson(500, { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.', idSolicitud: 'id-500' }),
+      () => respuestaJson(200, { evento: actualizado }),
+    ];
+    let n = 0;
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      [`GET /api/eventos/${EVENTO_PUBLICO.id}`]: () => (lecturas[n++] ?? lecturas[2]!)(),
+      [`POST /api/eventos/${EVENTO_PUBLICO.id}/reservas`]: () =>
+        respuestaJson(201, {
+          reserva: { eventoId: EVENTO_PUBLICO.id, tipo: 'EXTERNA', creadaEn: '2029-12-01T12:00:00.000Z' },
+          evento: {
+            id: EVENTO_PUBLICO.id,
+            titulo: EVENTO_PUBLICO.titulo,
+            inicio: EVENTO_PUBLICO.inicio,
+            fin: EVENTO_PUBLICO.fin,
+            modalidad: 'PRESENCIAL',
+            universidadAnfitriona: 'ESPOL',
+          },
+          sede: { campus: 'Campus Prosperina', lugar: 'Edificio 11, aula 201' },
+          instrucciones: 'Ingresa por la garita principal con tu cédula.',
+        }),
+    });
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch, token: 'tok' });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Reservar' }));
+
+    const aviso = await screen.findByRole('alert');
+    expect(aviso.textContent).toMatch(/No pudimos actualizar los cupos disponibles/);
+    const confirmacion = screen.getByRole('status', { name: '¡Reserva confirmada!' });
+    expect(within(confirmacion).getByText('Campus Prosperina · Edificio 11, aula 201')).toBeTruthy();
+    expect(within(confirmacion).getByText('Ingresa por la garita principal con tu cédula.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: /Taller de robótica básica/ })).toBeTruthy();
+
+    await usuario.click(within(aviso).getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByRole('status', { name: '¡Reserva confirmada!' })).toBeTruthy();
+    expect(screen.getByText('4')).toBeTruthy();
+    expect(fetch.llamadas.filter((l) => l.metodo === 'POST')).toHaveLength(1);
+    expect(fetch.llamadas.filter((l) => l.metodo === 'GET' && l.url === `/api/eventos/${EVENTO_PUBLICO.id}`)).toHaveLength(3);
+  });
+
   it('R10.3 si la reserva es virtual, la confirmación incluye el Enlace_Acceso', async () => {
     const usuario = userEvent.setup();
     const virtual = { ...EVENTO_PUBLICO, modalidad: 'VIRTUAL' as const, sede: undefined };

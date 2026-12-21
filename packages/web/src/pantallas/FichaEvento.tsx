@@ -3,7 +3,7 @@
 // botón y el refresco tras un rechazo llegan en la tarea 3.9.
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router';
-import type { ErrorCliente, Resultado } from '../api/http';
+import type { ErrorCliente } from '../api/http';
 import type { EventoApi, ReservaCreadaApi, SedeApi } from '../api/tipos';
 import { AvisoError, Cargando } from '../componentes/Rutas';
 import { bolsasVisibles, fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoPolitica } from '../formato';
@@ -15,17 +15,37 @@ export function FichaEvento() {
   const { id = '' } = useParams();
   const { api } = useServicios();
   const cuenta = useCuenta();
-  const [r, setR] = useState<Resultado<{ evento: EventoApi }> | null>(null);
+  /** Última ficha válida recibida; se conserva aunque falle una recarga posterior. */
+  const [ficha, setFicha] = useState<EventoApi | null>(null);
+  /** Error de la carga inicial (sin ficha que mostrar). */
+  const [errorCarga, setErrorCarga] = useState<ErrorCliente | null>(null);
+  /** Error al recargar una ficha ya mostrada (p. ej. tras reservar). */
+  const [errorActualizacion, setErrorActualizacion] = useState<ErrorCliente | null>(null);
   const [reservando, setReservando] = useState(false);
   const [confirmacion, setConfirmacion] = useState<ReservaCreadaApi | null>(null);
   const [errorReserva, setErrorReserva] = useState<ErrorCliente | null>(null);
 
   const cargar = useCallback(async () => {
-    setR(await api.obtenerEvento(id));
+    setErrorCarga(null);
+    const res = await api.obtenerEvento(id);
+    if (res.ok) setFicha(res.datos.evento);
+    else setErrorCarga(res.error);
+  }, [api, id]);
+
+  // Relee solo la ficha (cupos). Si falla, la ficha y la confirmación siguen visibles.
+  const actualizar = useCallback(async () => {
+    const res = await api.obtenerEvento(id);
+    if (res.ok) {
+      setFicha(res.datos.evento);
+      setErrorActualizacion(null);
+    } else {
+      setErrorActualizacion(res.error);
+    }
   }, [api, id]);
 
   useEffect(() => {
-    setR(null);
+    setFicha(null);
+    setErrorActualizacion(null);
     setConfirmacion(null);
     setErrorReserva(null);
     void cargar();
@@ -38,19 +58,19 @@ export function FichaEvento() {
     setReservando(false);
     if (res.ok) {
       setConfirmacion(res.datos);
-      void cargar(); // cupos actualizados
+      void actualizar(); // cupos actualizados
     } else {
       setErrorReserva(res.error);
     }
   }
 
-  if (r === null) return <Cargando texto="Cargando evento…" />;
-  if (!r.ok) {
-    if (r.error.estado === 404) return <AvisoError mensaje="Este evento no existe." />;
-    return <AvisoError mensaje={r.error.mensaje} alReintentar={() => void cargar()} />;
+  if (ficha === null) {
+    if (errorCarga === null) return <Cargando texto="Cargando evento…" />;
+    if (errorCarga.estado === 404) return <AvisoError mensaje="Este evento no existe." />;
+    return <AvisoError mensaje={errorCarga.mensaje} alReintentar={() => void cargar()} />;
   }
 
-  const e = r.datos.evento;
+  const e = ficha;
   return (
     <article className="ficha">
       <h1>
@@ -111,6 +131,13 @@ export function FichaEvento() {
           </Fragment>
         ))}
       </dl>
+
+      {errorActualizacion && (
+        <AvisoError
+          mensaje={`No pudimos actualizar los cupos disponibles; los datos pueden estar desactualizados. ${errorActualizacion.mensaje}`}
+          alReintentar={() => void actualizar()}
+        />
+      )}
 
       {cuenta.rol === 'ESTUDIANTE' && !confirmacion && (
         <div className="acciones">
