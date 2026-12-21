@@ -115,11 +115,16 @@ describe('Recorrido mínimo por HTTP contra el servidor local', () => {
   const clubEspol = crearDatosDemo(new Date()).clubes.find((c) => c.id === ID_CLUB.ESPOL);
   // Dentro de 7 días, en hora de Guayaquil: siempre posterior al momento de la solicitud.
   const fecha = partesLocales(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)).fecha;
-  let eventoId: string;
+  /**
+   * Publica el evento del recorrido una sola vez y comparte el resultado. Cada caso lo invoca,
+   * así R8.12 funciona aunque se ejecute solo (`-t R8.12`) y no depende del orden de R6.1.
+   */
+  let publicacion: ReturnType<typeof pedir> | undefined;
+  const publicarEvento = () => (publicacion ??= publicar());
 
-  it('R6.1 una organizadora ESPOL publica un evento Publico_General en su club aunque el cuerpo inyecte otro', async () => {
+  async function publicar() {
     const token = await iniciarSesion(ORGANIZADORA_ESPOL);
-    const r = await pedir('/eventos', {
+    return pedir('/eventos', {
       token,
       cuerpo: {
         titulo: 'Taller de recorrido HTTP',
@@ -140,6 +145,10 @@ describe('Recorrido mínimo por HTTP contra el servidor local', () => {
         reservasExternas: 2,
       },
     });
+  }
+
+  it('R6.1 una organizadora ESPOL publica un evento Publico_General en su club aunque el cuerpo inyecte otro', async () => {
+    const r = await publicarEvento();
 
     expect(r.estado).toBe(201);
     expect(r.cuerpo.evento).toMatchObject({
@@ -149,14 +158,16 @@ describe('Recorrido mínimo por HTTP contra el servidor local', () => {
       cupoExterno: 3,
       disponibles: { internos: 7, externos: 3 },
     });
-    eventoId = r.cuerpo.evento.id as string;
+    const eventoId = r.cuerpo.evento.id as string;
 
     const item = await doc.send(new GetCommand({ TableName: tabla, Key: clave.evento(eventoId), ConsistentRead: true }));
     expect(item.Item).toMatchObject({ clubId: ID_CLUB.ESPOL, universidadAnfitriona: 'ESPOL', reservasInternas: 0, reservasExternas: 0 });
   });
 
   it('R8.12 un estudiante UG reserva, recibe 201 con sede e instrucciones y el contador externo sube a 1', async () => {
-    expect(eventoId).toBeDefined();
+    const publicado = await publicarEvento();
+    expect(publicado.estado, 'publicación del evento').toBe(201);
+    const eventoId = publicado.cuerpo.evento.id as string;
     const token = await iniciarSesion(ESTUDIANTE_UG);
 
     const r = await pedir(`/eventos/${eventoId}/reservas`, { token, cuerpo: {} });
