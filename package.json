@@ -20,6 +20,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "local:db": "docker compose up -d dynamodb",
     "local:db:down": "docker compose down",
+    "local:tabla": "tsx scripts/crear-tabla-local.ts",
     "dev": "tsx scripts/dev.ts",
     "seed:local": "tsx scripts/seed.ts --destino local",
     "reset:local": "tsx scripts/reset.ts --destino local"

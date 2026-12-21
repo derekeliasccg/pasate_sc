@@ -3,5 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Pasate_API: app Hono para AWS Lambda y para el servidor local"
+  "description": "Pasate_API: app Hono para AWS Lambda y para el servidor local",
+  "exports": {
+    "./tabla": "./src/repositorio/tabla.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1194.0",
+    "@aws-sdk/lib-dynamodb": "^3.1194.0",
+    "@pasate/core": "^0.1.0"
+  }
 }

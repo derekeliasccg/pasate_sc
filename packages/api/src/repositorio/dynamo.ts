@@ -1,0 +1,166 @@
+import {
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  TransactWriteCommand,
+  type DynamoDBDocumentClient,
+} from '@aws-sdk/lib-dynamodb';
+import {
+  capacidadDeBolsa,
+  type Club,
+  type CuentaAutorizada,
+  type Evento,
+  type RegistroCuenta,
+  type Reserva,
+  type TipoReserva,
+} from '@pasate/core';
+import { configDynamoDesdeEntorno, crearClienteDocumento, crearClienteDynamo, type ConfigDynamo } from './config';
+import {
+  clave,
+  eventoAItem,
+  GSI1PK_EVENTOS,
+  itemAClub,
+  itemACuenta,
+  itemAEvento,
+  reservaAItem,
+  type ItemClub,
+  type ItemCuenta,
+  type ItemEvento,
+} from './items';
+import { INDICE_GSI1 } from './tabla';
+import type { EventoConCupos, Repositorio, ResultadoReserva } from './tipos';
+
+const CAMPO_CONTADOR: Readonly<Record<TipoReserva, 'reservasInternas' | 'reservasExternas'>> = {
+  INTERNA: 'reservasInternas',
+  EXTERNA: 'reservasExternas',
+};
+
+interface MotivoCancelacion {
+  Code?: string;
+}
+
+/** Repositorio sobre la tabla única de DynamoDB (o DynamoDB Local). */
+export class RepositorioDynamo implements Repositorio {
+  constructor(
+    private readonly doc: DynamoDBDocumentClient,
+    private readonly tabla: string,
+  ) {}
+
+  async obtenerCuenta(sub: string): Promise<RegistroCuenta | null> {
+    const r = await this.doc.send(new GetCommand({ TableName: this.tabla, Key: clave.cuenta(sub) }));
+    return r.Item ? itemACuenta(r.Item as ItemCuenta) : null;
+  }
+
+  async obtenerClub(id: string): Promise<Club | null> {
+    const r = await this.doc.send(new GetCommand({ TableName: this.tabla, Key: clave.club(id) }));
+    return r.Item ? itemAClub(r.Item as ItemClub) : null;
+  }
+
+  async crearEvento(e: Evento): Promise<void> {
+    await this.doc.send(
+      new PutCommand({
+        TableName: this.tabla,
+        Item: eventoAItem(e),
+        ConditionExpression: 'attribute_not_exists(PK)',
+      }),
+    );
+  }
+
+  async obtenerEvento(id: string): Promise<EventoConCupos | null> {
+    // Lectura consistente: la API relee el evento tras una transacción cancelada.
+    const r = await this.doc.send(
+      new GetCommand({ TableName: this.tabla, Key: clave.evento(id), ConsistentRead: true }),
+    );
+    return r.Item ? itemAEvento(r.Item as ItemEvento) : null;
+  }
+
+  async listarEventos(): Promise<EventoConCupos[]> {
+    const eventos: EventoConCupos[] = [];
+    let inicio: Record<string, unknown> | undefined;
+    do {
+      const r = await this.doc.send(
+        new QueryCommand({
+          TableName: this.tabla,
+          IndexName: INDICE_GSI1,
+          KeyConditionExpression: 'GSI1PK = :pk',
+          ExpressionAttributeValues: { ':pk': GSI1PK_EVENTOS },
+          ScanIndexForward: true,
+          ExclusiveStartKey: inicio,
+        }),
+      );
+      for (const item of r.Items ?? []) eventos.push(itemAEvento(item as ItemEvento));
+      inicio = r.LastEvaluatedKey;
+    } while (inicio);
+    return eventos;
+  }
+
+  async reservar(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): Promise<ResultadoReserva> {
+    const reserva: Reserva = {
+      eventoId: e.id,
+      sub: c.sub,
+      universidadEstudiante: c.universidad,
+      universidadAnfitriona: e.universidadAnfitriona,
+      tipo,
+      creadaEn: ahora,
+      esDemo: false,
+    };
+    try {
+      await this.doc.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              // 1. Sin Reserva previa del mismo estudiante en el evento (Req. 8.6, 9.3).
+              Put: {
+                TableName: this.tabla,
+                Item: reservaAItem(reserva, e.inicio),
+                ConditionExpression: 'attribute_not_exists(PK)',
+              },
+            },
+            {
+              // 2. Solo la bolsa que corresponde, con cupo y antes del inicio (Req. 8.13, 9.1, 9.4).
+              Update: {
+                TableName: this.tabla,
+                Key: clave.evento(e.id),
+                UpdateExpression: 'SET #contador = #contador + :uno',
+                ConditionExpression: 'attribute_exists(PK) AND #contador < :capacidad AND #inicio > :ahora',
+                ExpressionAttributeNames: { '#contador': CAMPO_CONTADOR[tipo], '#inicio': 'inicio' },
+                ExpressionAttributeValues: {
+                  ':uno': 1,
+                  ':capacidad': capacidadDeBolsa(e, tipo),
+                  ':ahora': ahora.toISOString(),
+                },
+              },
+            },
+          ],
+        }),
+      );
+      return { ok: true, reserva };
+    } catch (error) {
+      const causa = causaDeCancelacion(error);
+      if (causa) return { ok: false, causa };
+      throw error;
+    }
+  }
+}
+
+/**
+ * Traduce la cancelación de la transacción. El orden de `CancellationReasons` sigue el de
+ * `TransactItems`: [0] es el `Put` de la reserva y [1] el `Update` del evento.
+ */
+function causaDeCancelacion(error: unknown): 'DUPLICADA' | 'CONDICION_EVENTO' | 'CONFLICTO' | null {
+  if (!(error instanceof Error)) return null;
+  if (error.name === 'TransactionConflictException') return 'CONFLICTO';
+  if (error.name !== 'TransactionCanceledException') return null;
+  const motivos = ((error as { CancellationReasons?: MotivoCancelacion[] }).CancellationReasons ?? []).map(
+    (m) => m.Code,
+  );
+  if (motivos[0] === 'ConditionalCheckFailed') return 'DUPLICADA';
+  if (motivos[1] === 'ConditionalCheckFailed') return 'CONDICION_EVENTO';
+  if (motivos.includes('TransactionConflict')) return 'CONFLICTO';
+  return null;
+}
+
+/** Crea el repositorio con la configuración de las variables de entorno o la indicada. */
+export function crearRepositorioDynamo(config: ConfigDynamo = configDynamoDesdeEntorno()): RepositorioDynamo {
+  return new RepositorioDynamo(crearClienteDocumento(crearClienteDynamo(config)), config.tabla);
+}

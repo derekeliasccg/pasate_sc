@@ -1,0 +1,209 @@
+// Integración del repositorio contra DynamoDB Local. Requiere `npm run local:db`.
+// Si DynamoDB Local no responde, las pruebas fallan con un mensaje que lo indica
+// (no se saltan en silencio, para que `npm test` nunca dé un verde falso).
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ListTablesCommand, type DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { GetCommand, PutCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import type { CuentaAutorizada, Evento } from '@pasate/core';
+import { crearClienteDocumento, crearClienteDynamo, type ConfigDynamo } from '../src/repositorio/config';
+import { RepositorioDynamo } from '../src/repositorio/dynamo';
+import { clave } from '../src/repositorio/items';
+import { borrarTabla, crearTablaSiNoExiste } from '../src/repositorio/tabla';
+
+const config: ConfigDynamo = {
+  region: 'us-east-1',
+  endpoint: process.env.DYNAMO_ENDPOINT?.trim() || 'http://localhost:8000',
+  tabla: `PasatePrueba-${Date.now()}-${randomUUID().slice(0, 8)}`,
+};
+
+let cliente: DynamoDBClient;
+let doc: DynamoDBDocumentClient;
+let repo: RepositorioDynamo;
+
+const AHORA = new Date('2026-12-21T15:00:00.000Z');
+
+function nuevoEvento(cambios: Partial<Evento> = {}): Evento {
+  return {
+    id: randomUUID(),
+    titulo: 'Taller de integración',
+    descripcion: 'Evento de prueba de integración.',
+    facilitador: { nombre: 'Facilitador Demo', resena: '' },
+    inicio: new Date('2026-12-22T15:00:00.000Z'),
+    fin: new Date('2026-12-22T17:00:00.000Z'),
+    modalidad: 'PRESENCIAL',
+    sede: { campus: 'Campus Demo', lugar: 'Aula 1' },
+    instrucciones: 'Presentar la reserva en la entrada.',
+    aforo: 3,
+    politica: 'PUBLICO_GENERAL',
+    invitadas: [],
+    cupoExterno: 1,
+    clubId: 'club-espol',
+    universidadAnfitriona: 'ESPOL',
+    esDemo: true,
+    ...cambios,
+  };
+}
+
+const estudiante = (universidad: CuentaAutorizada['universidad']): CuentaAutorizada => ({
+  sub: `sub-${universidad}-${randomUUID()}`,
+  universidad,
+  rol: 'ESTUDIANTE',
+});
+
+async function leerReserva(eventoId: string, sub: string) {
+  const r = await doc.send(new GetCommand({ TableName: config.tabla, Key: clave.reserva(eventoId, sub), ConsistentRead: true }));
+  return r.Item;
+}
+
+beforeAll(async () => {
+  cliente = crearClienteDynamo(config, { maxAttempts: 1 });
+  try {
+    await cliente.send(new ListTablesCommand({ Limit: 1 }));
+  } catch (e) {
+    const detalle = e instanceof Error ? e.message || (e as NodeJS.ErrnoException).code || e.name : String(e);
+    throw new Error(
+      `DynamoDB Local no responde en ${config.endpoint} (${detalle}). Arráncalo con \`npm run local:db\` y vuelve a ejecutar \`npm test\`.`,
+    );
+  }
+  await crearTablaSiNoExiste(cliente, config.tabla);
+  doc = crearClienteDocumento(cliente);
+  repo = new RepositorioDynamo(doc, config.tabla);
+});
+
+afterAll(async () => {
+  if (cliente) {
+    await borrarTabla(cliente, config.tabla).catch(() => undefined);
+    cliente.destroy();
+  }
+});
+
+describe('RepositorioDynamo contra DynamoDB Local', () => {
+  it('R9.1 crearTablaSiNoExiste es idempotente', async () => {
+    await expect(crearTablaSiNoExiste(cliente, config.tabla)).resolves.toBe('EXISTENTE');
+  });
+
+  it('R9.1 crea y lee un evento con contadores en cero; listarEventos ordena por inicio', async () => {
+    const tarde = nuevoEvento({ inicio: new Date('2026-12-23T20:00:00.000Z'), fin: new Date('2026-12-23T22:00:00.000Z') });
+    const temprano = nuevoEvento({ inicio: new Date('2026-12-22T13:00:00.000Z'), fin: new Date('2026-12-22T14:00:00.000Z') });
+    await repo.crearEvento(tarde);
+    await repo.crearEvento(temprano);
+
+    expect(await repo.obtenerEvento(tarde.id)).toEqual({ ...tarde, reservasInternas: 0, reservasExternas: 0 });
+    expect(await repo.obtenerEvento('no-existe')).toBeNull();
+
+    const ids = (await repo.listarEventos()).map((e) => e.id);
+    expect(ids.indexOf(temprano.id)).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf(temprano.id)).toBeLessThan(ids.indexOf(tarde.id));
+  });
+
+  it('R9.1 obtenerCuenta y obtenerClub leen sus ítems o devuelven null', async () => {
+    await doc.send(
+      new PutCommand({
+        TableName: config.tabla,
+        Item: {
+          ...clave.cuenta('sub-org'),
+          entidad: 'CUENTA',
+          sub: 'sub-org',
+          correo: 'org@espol.demo.test',
+          nombre: 'Org',
+          apellido: 'Demo',
+          universidad: 'ESPOL',
+          rol: 'ORGANIZADOR',
+          clubId: 'club-espol',
+          intereses: [],
+          esDemo: true,
+          creadoPorRegistro: false,
+        },
+      }),
+    );
+    await doc.send(
+      new PutCommand({
+        TableName: config.tabla,
+        Item: {
+          ...clave.club('club-espol'),
+          GSI1PK: 'CLUBES',
+          GSI1SK: 'ESPOL#Club Demo',
+          entidad: 'CLUB',
+          id: 'club-espol',
+          nombre: 'Club Demo',
+          tipo: 'CLUB',
+          universidad: 'ESPOL',
+          descripcion: 'Club de demostración.',
+          enlaces: [],
+          esDemo: true,
+        },
+      }),
+    );
+    expect(await repo.obtenerCuenta('sub-org')).toMatchObject({ sub: 'sub-org', rol: 'ORGANIZADOR', clubId: 'club-espol' });
+    expect(await repo.obtenerCuenta('sub-nadie')).toBeNull();
+    expect(await repo.obtenerClub('club-espol')).toMatchObject({ id: 'club-espol', universidad: 'ESPOL', tipo: 'CLUB' });
+    expect(await repo.obtenerClub('club-nadie')).toBeNull();
+  });
+
+  it('R8.13 cada reserva incrementa solo el contador de su bolsa', async () => {
+    const e = nuevoEvento();
+    await repo.crearEvento(e);
+
+    const externa = await repo.reservar(e, estudiante('UG'), 'EXTERNA', AHORA);
+    expect(externa).toMatchObject({ ok: true, reserva: { tipo: 'EXTERNA', universidadEstudiante: 'UG' } });
+    expect(await repo.obtenerEvento(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 1 });
+
+    const interna = await repo.reservar(e, estudiante('ESPOL'), 'INTERNA', AHORA);
+    expect(interna.ok).toBe(true);
+    expect(await repo.obtenerEvento(e.id)).toMatchObject({ reservasInternas: 1, reservasExternas: 1 });
+  });
+
+  it('R9.3 la segunda reserva del mismo estudiante es DUPLICADA y no cambia los contadores', async () => {
+    const e = nuevoEvento({ cupoExterno: 2 });
+    await repo.crearEvento(e);
+    const est = estudiante('UG');
+
+    expect((await repo.reservar(e, est, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect(await repo.reservar(e, est, 'EXTERNA', AHORA)).toEqual({ ok: false, causa: 'DUPLICADA' });
+    expect(await repo.obtenerEvento(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 1 });
+  });
+
+  it('R9.1 con la bolsa externa llena da CONDICION_EVENTO sin crear la reserva ni cambiar cupos', async () => {
+    const e = nuevoEvento({ cupoExterno: 1 });
+    await repo.crearEvento(e);
+    expect((await repo.reservar(e, estudiante('UG'), 'EXTERNA', AHORA)).ok).toBe(true);
+
+    const tarde = estudiante('UCSG');
+    expect(await repo.reservar(e, tarde, 'EXTERNA', AHORA)).toEqual({ ok: false, causa: 'CONDICION_EVENTO' });
+    expect(await leerReserva(e.id, tarde.sub)).toBeUndefined();
+    expect(await repo.obtenerEvento(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 1 });
+
+    // R8.13: la bolsa interna sigue disponible aunque la externa esté agotada.
+    expect((await repo.reservar(e, estudiante('ESPOL'), 'INTERNA', AHORA)).ok).toBe(true);
+  });
+
+  it('R8.13 un evento sin cupo externo rechaza la reserva externa aunque haya cupo interno', async () => {
+    const e = nuevoEvento({ politica: 'SOLO_PROPIA', cupoExterno: 0 });
+    await repo.crearEvento(e);
+    expect(await repo.reservar(e, estudiante('UG'), 'EXTERNA', AHORA)).toEqual({ ok: false, causa: 'CONDICION_EVENTO' });
+    expect(await repo.obtenerEvento(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 0 });
+  });
+
+  it('R9.1 con el evento iniciado da CONDICION_EVENTO sin cambios', async () => {
+    const e = nuevoEvento();
+    await repo.crearEvento(e);
+    const est = estudiante('ESPOL');
+
+    expect(await repo.reservar(e, est, 'INTERNA', e.inicio)).toEqual({ ok: false, causa: 'CONDICION_EVENTO' });
+    expect(await repo.reservar(e, est, 'INTERNA', new Date(e.inicio.getTime() + 60_000))).toEqual({
+      ok: false,
+      causa: 'CONDICION_EVENTO',
+    });
+    expect(await leerReserva(e.id, est.sub)).toBeUndefined();
+    expect(await repo.obtenerEvento(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 0 });
+  });
+
+  it('R9.1 reservar en un evento inexistente da CONDICION_EVENTO sin crear la reserva', async () => {
+    const e = nuevoEvento();
+    const est = estudiante('UG');
+    expect(await repo.reservar(e, est, 'EXTERNA', AHORA)).toEqual({ ok: false, causa: 'CONDICION_EVENTO' });
+    expect(await leerReserva(e.id, est.sub)).toBeUndefined();
+    expect(await repo.obtenerEvento(e.id)).toBeNull();
+  });
+});
