@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { EsquemaEventoNuevo, aErroresDeCampo, validarEventoNuevo, type EntradaEventoNuevo } from './validacion';
+import {
+  EsquemaEventoNuevo,
+  aErroresDeCampo,
+  esUrlHttps,
+  normalizarUrlHttps,
+  validarEventoNuevo,
+  type EntradaEventoNuevo,
+} from './validacion';
 
 // Lunes 21 de diciembre de 2026, 12:00 en Guayaquil.
 const AHORA = new Date('2026-12-21T17:00:00Z');
@@ -100,6 +107,34 @@ describe('validarEventoNuevo', () => {
     const r = validarEventoNuevo(base({ modalidad: 'VIRTUAL', enlaceAcceso: 'https://meet.demo.test/x' }), 'ESPOL', AHORA);
     expect(r.ok && r.datos.enlaceAcceso).toBe('https://meet.demo.test/x');
     expect(r.ok && r.datos.sede).toBeUndefined();
+  });
+
+  it('R6.10 exige el prefijo literal https:// (rechaza https:meet.demo.test/sala)', () => {
+    expect(camposDe(base({ modalidad: 'VIRTUAL', sede: undefined, enlaceAcceso: 'https:meet.demo.test/sala' }))).toEqual([
+      'enlaceAcceso',
+    ]);
+    expect(camposDe(base({ modalidad: 'VIRTUAL', sede: undefined, enlaceAcceso: 'https:/meet.demo.test/sala' }))).toEqual([
+      'enlaceAcceso',
+    ]);
+    expect(esUrlHttps('https:meet.demo.test/sala')).toBe(false);
+    expect(esUrlHttps('https://')).toBe(false);
+    expect(esUrlHttps('https://meet.example.com/x')).toBe(true);
+  });
+
+  it('R6.10 guarda la URL absoluta normalizada y su destino conserva el host de la reunión', () => {
+    const r = validarEventoNuevo(
+      base({ modalidad: 'VIRTUAL', sede: undefined, enlaceAcceso: 'HTTPS://Meet.Example.com/x' }),
+      'ESPOL',
+      AHORA,
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.datos.enlaceAcceso).toBe('https://meet.example.com/x');
+    expect(normalizarUrlHttps('https://meet.example.com/x')).toBe('https://meet.example.com/x');
+    // Resuelto como enlace dentro de una página HTTPS de Pásate, sigue apuntando a la reunión.
+    const destino = new URL(r.datos.enlaceAcceso as string, 'https://pasate.example/eventos/1');
+    expect(destino.host).toBe('meet.example.com');
+    expect(destino.href).toBe('https://meet.example.com/x');
   });
 
   it('R6.11 aforo fuera de 1 a 500 o no entero', () => {

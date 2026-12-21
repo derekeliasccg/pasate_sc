@@ -39,14 +39,28 @@ export function aErroresDeCampo(
 // Utilidades
 // ---------------------------------------------------------------------------
 
-/** URL absoluta con esquema https y host. */
-export function esUrlHttps(valor: string): boolean {
+/** Prefijo literal exigido: el esquema (sin distinguir mayúsculas) seguido de `//`. */
+const PREFIJO_HTTPS = /^https:\/\//i;
+
+/**
+ * Devuelve la URL https absoluta normalizada (`new URL(valor).href`) o `null` si el valor
+ * no empieza literalmente con `https://` o no tiene host. Exigir el prefijo evita formas
+ * como `https:meet.demo.test/sala`, que un navegador resuelve como ruta relativa del sitio.
+ */
+export function normalizarUrlHttps(valor: string): string | null {
+  if (!PREFIJO_HTTPS.test(valor)) return null;
   try {
     const url = new URL(valor);
-    return url.protocol === 'https:' && url.hostname.length > 0;
+    if (url.protocol !== 'https:' || url.hostname.length === 0) return null;
+    return url.href;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** URL absoluta que empieza con `https://` y tiene host. */
+export function esUrlHttps(valor: string): boolean {
+  return normalizarUrlHttps(valor) !== null;
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +219,8 @@ export function validarEventoNuevo(
   const fin = intentarInstanteDesdeLocal(d.fecha, d.horaFin) as Date;
   const conSede = d.modalidad !== 'VIRTUAL';
   const conEnlace = d.modalidad !== 'PRESENCIAL';
+  // Se guarda la forma absoluta normalizada para que el destino no cambie al abrirlo.
+  const enlaceAcceso = conEnlace && d.enlaceAcceso ? normalizarUrlHttps(d.enlaceAcceso) : null;
 
   const evento: DatosEventoNuevo = {
     titulo: d.titulo,
@@ -214,7 +230,7 @@ export function validarEventoNuevo(
     fin,
     modalidad: d.modalidad,
     ...(conSede && d.sede ? { sede: { campus: d.sede.campus, lugar: d.sede.lugar } } : {}),
-    ...(conEnlace && d.enlaceAcceso ? { enlaceAcceso: d.enlaceAcceso } : {}),
+    ...(enlaceAcceso ? { enlaceAcceso } : {}),
     instrucciones: d.instrucciones,
     aforo: d.aforo,
     politica: d.politica,
