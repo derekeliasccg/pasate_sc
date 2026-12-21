@@ -261,6 +261,22 @@ button:disabled {
   border-left: 4px solid var(--exito);
 }
 
+.copiar-enlace {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.copiar-enlace .ayuda {
+  margin: 0;
+}
+
+.copiar-enlace .campo {
+  width: 100%;
+  margin-bottom: 0;
+}
+
 .cargando {
   color: var(--texto-suave);
 }

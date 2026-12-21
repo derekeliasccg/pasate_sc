@@ -1,7 +1,7 @@
 // Apoyo para las pruebas de la web: un `fetch` simulado por ruta, una identidad en memoria y
 // datos de ejemplo con la forma exacta de las respuestas de la API.
-import { render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router';
 import { crearClienteApi } from '../api/cliente';
 import type { FuncionFetch } from '../api/http';
 import type { CuentaApi, EventoApi } from '../api/tipos';
@@ -97,6 +97,19 @@ export const EVENTO_PUBLICO: EventoApi = {
   elegibilidad: { estado: 'PUEDE_RESERVAR', tipo: 'EXTERNA', disponibles: 5 },
 };
 
+/** Muestra la ruta actual del router (ruta + consulta) para que las pruebas la comprueben. */
+function SondaUbicacion() {
+  const { pathname, search } = useLocation();
+  return (
+    <span hidden data-testid="ubicacion">
+      {`${pathname}${search}`}
+    </span>
+  );
+}
+
+/** Ruta actual del router de `renderizarApp`. */
+export const ubicacionActual = () => screen.getByTestId('ubicacion').textContent;
+
 export function renderizarApp(ruta: string, opciones: { fetch: FuncionFetch; token: string | null }) {
   const auth = crearAuthEnMemoria(opciones.token);
   const api = crearClienteApi({ baseUrl: '/api', auth, fetch: opciones.fetch });
@@ -104,6 +117,7 @@ export function renderizarApp(ruta: string, opciones: { fetch: FuncionFetch; tok
     <ProveedorSesion servicios={{ auth, api }}>
       <MemoryRouter initialEntries={[ruta]}>
         <RutasApp />
+        <SondaUbicacion />
       </MemoryRouter>
     </ProveedorSesion>,
   );

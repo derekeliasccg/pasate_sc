@@ -336,6 +336,52 @@ describe('Catálogo y ficha', () => {
     expect(lecturas.sort()).toEqual([clubEspol.id, clubUg.id].sort());
   });
 
+  it('R7.2 GET /eventos excluye los eventos terminados (fin <= ahora) y ordena por inicio', async () => {
+    const terminado = evento({ inicio: new Date(INICIO.getTime() - 3 * 3_600_000), fin: new Date(INICIO.getTime() - 3_600_000) });
+    const justoTermina = evento({ inicio: new Date(INICIO.getTime() - 3_600_000), fin: new Date(INICIO) });
+    const enCurso = evento({ inicio: new Date(INICIO.getTime() - 3_600_000), fin: new Date(INICIO.getTime() + 3_600_000) });
+    const futuro = evento();
+    for (const e of [futuro, terminado, enCurso, justoTermina]) await repo.crearEvento(e);
+    const token = await login(personas.estUg);
+
+    const res = await app.request('/eventos', conToken(token));
+    expect(res.status).toBe(200);
+    const { eventos } = (await res.json()) as { eventos: { id: string }[] };
+    expect(eventos.map((e) => e.id)).toEqual([enCurso.id, futuro.id]);
+    // La ficha de un evento terminado sigue disponible por su URL.
+    expect((await app.request(`/eventos/${terminado.id}`, conToken(token))).status).toBe(200);
+  });
+
+  it('R7.4 GET /eventos?universidad= devuelve solo los eventos de esa Universidad_Anfitriona', async () => {
+    const espol = evento();
+    const ug = evento({ clubId: clubUg.id, universidadAnfitriona: 'UG', inicio: new Date('2026-12-24T15:00:00.000Z'), fin: new Date('2026-12-24T17:00:00.000Z') });
+    await repo.crearEvento(espol);
+    await repo.crearEvento(ug);
+    const token = await login(personas.estEspol);
+
+    const idsDe = async (consulta: string) => {
+      const res = await app.request(`/eventos${consulta}`, conToken(token));
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { eventos: { id: string }[] }).eventos.map((e) => e.id);
+    };
+    expect(await idsDe('?universidad=UG')).toEqual([ug.id]);
+    expect(await idsDe('?universidad=ESPOL')).toEqual([espol.id]);
+    expect(await idsDe('?universidad=UCSG')).toEqual([]);
+    expect(await idsDe('')).toEqual([espol.id, ug.id]);
+  });
+
+  it.each(['?universidad=MIT', '?universidad=ug', '?universidad=', '?universidad=UG&universidad=ESPOL'])(
+    'R7.4 R20.2 GET /eventos%s responde 400 VALIDACION con el campo universidad',
+    async (consulta) => {
+      const token = await login(personas.estUg);
+      const res = await app.request(`/eventos${consulta}`, conToken(token));
+      expect(res.status).toBe(400);
+      const cuerpo = (await res.json()) as { codigo: string; campos: { campo: string }[] };
+      expect(cuerpo.codigo).toBe('VALIDACION');
+      expect(cuerpo.campos.map((c) => c.campo)).toEqual(['universidad']);
+    },
+  );
+
   it('R7.5 GET /eventos/:id incluye el Club_Anfitrion; si el club no existe, club es null', async () => {
     const e = evento();
     const huerfano = evento({ clubId: 'club-inexistente' });

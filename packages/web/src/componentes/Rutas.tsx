@@ -1,7 +1,7 @@
-// Guardas de ruta. Sin Sesion solo es accesible /ingresar (Req. 7.1); el retorno con
-// `?destino=` llega en la tarea 3.13.
+// Guardas de ruta. Sin Sesion solo es accesible /ingresar (Req. 7.1); la ruta pedida viaja en
+// `/ingresar?destino=` para volver a ella tras el inicio de sesión (Req. 7.12).
 import type { ReactNode } from 'react';
-import { Link, Navigate, Outlet } from 'react-router';
+import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import type { Rol } from '@pasate/core';
 import { useCuenta, useSesion } from '../sesion/Sesion';
 import { Navegacion } from './Navegacion';
@@ -27,11 +27,17 @@ export function AvisoError({ mensaje, alReintentar }: { mensaje: string; alReint
   );
 }
 
+/** `/ingresar` con la ruta pedida codificada en `destino`; la raíz no necesita destino. */
+function rutaIngresar(destino: string): string {
+  return destino === '/' ? '/ingresar' : `/ingresar?destino=${encodeURIComponent(destino)}`;
+}
+
 /** Exige una Sesion activa y monta el marco común (cabecera y menú por Rol). */
 export function RutaProtegida() {
   const { estado, recargar } = useSesion();
+  const { pathname, search } = useLocation();
   if (estado.tipo === 'cargando') return <Cargando texto="Cargando tu sesión…" />;
-  if (estado.tipo === 'anonima') return <Navigate to="/ingresar" replace />;
+  if (estado.tipo === 'anonima') return <Navigate to={rutaIngresar(`${pathname}${search}`)} replace />;
   if (estado.tipo === 'error') {
     return (
       <main className="contenedor">

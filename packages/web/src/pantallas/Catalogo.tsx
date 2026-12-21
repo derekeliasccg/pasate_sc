@@ -1,7 +1,10 @@
 // /catalogo: lista de `GET /eventos` (Req. 7.2) con el Estado_Elegibilidad de la Sesion en cada
-// tarjeta, con texto e icono (Req. 7.3, 14.7). El filtro por universidad llega en la tarea 3.13.
-import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router';
+// tarjeta, con texto e icono (Req. 7.3, 14.7). El filtro por Universidad_Anfitriona vive en la
+// URL (`/catalogo?universidad=UG`), así se puede compartir y sobrevive al inicio de sesión
+// (Req. 7.4, 7.12); la API aplica el mismo filtro.
+import { useCallback, useEffect, useId, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { esUniversidad, UNIVERSIDADES, type Universidad } from '@pasate/core';
 import type { Resultado } from '../api/http';
 import type { EventoApi } from '../api/tipos';
 import { EtiquetaElegibilidad } from '../componentes/EtiquetaElegibilidad';
@@ -9,25 +12,68 @@ import { AvisoError, Cargando } from '../componentes/Rutas';
 import { cuposVisibles, fechaHora, nombreClub, TEXTO_MODALIDAD } from '../formato';
 import { useServicios } from '../sesion/Sesion';
 
+const TODAS = '';
+
 export function Catalogo() {
   const { api } = useServicios();
+  const [params, setParams] = useSearchParams();
+  // Un valor desconocido en la URL se trata como "Todas"; nunca llega a la API.
+  const valor = params.get('universidad');
+  const universidad: Universidad | undefined = esUniversidad(valor) ? valor : undefined;
   const [r, setR] = useState<Resultado<{ eventos: EventoApi[] }> | null>(null);
+  const idFiltro = useId();
 
   const cargar = useCallback(async () => {
     setR(null);
-    setR(await api.listarEventos());
-  }, [api]);
+    setR(await api.listarEventos(universidad));
+  }, [api, universidad]);
 
   useEffect(() => {
     void cargar();
   }, [cargar]);
 
+  function elegir(nueva: string) {
+    setParams(
+      (actuales) => {
+        const siguientes = new URLSearchParams(actuales);
+        if (esUniversidad(nueva)) siguientes.set('universidad', nueva);
+        else siguientes.delete('universidad');
+        return siguientes;
+      },
+      { replace: true },
+    );
+  }
+
   return (
     <section>
       <h1>Catálogo</h1>
+      <div className="campo">
+        <label htmlFor={idFiltro}>Universidad anfitriona</label>
+        <select id={idFiltro} value={universidad ?? TODAS} onChange={(ev) => elegir(ev.target.value)}>
+          <option value={TODAS}>Todas</option>
+          {UNIVERSIDADES.map((u) => (
+            <option key={u} value={u}>
+              {u}
+            </option>
+          ))}
+        </select>
+      </div>
       {r === null && <Cargando texto="Cargando eventos…" />}
       {r && !r.ok && <AvisoError mensaje={r.error.mensaje} alReintentar={() => void cargar()} />}
-      {r?.ok && r.datos.eventos.length === 0 && <p>Todavía no hay eventos publicados.</p>}
+      {r?.ok && r.datos.eventos.length === 0 && (
+        <div className="aviso">
+          {universidad ? (
+            <>
+              <p>No hay eventos próximos de {universidad}.</p>
+              <button type="button" className="boton-secundario" onClick={() => elegir(TODAS)}>
+                Ver todas las universidades
+              </button>
+            </>
+          ) : (
+            <p>Todavía no hay eventos publicados.</p>
+          )}
+        </div>
+      )}
       {r?.ok && r.datos.eventos.length > 0 && (
         <ul className="lista-tarjetas">
           {r.datos.eventos.map((e) => (

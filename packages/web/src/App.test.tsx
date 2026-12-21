@@ -2,7 +2,15 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { CuentaApi, EventoApi, MiReservaApi } from './api/tipos';
-import { crearFetchFalso, ESTUDIANTE_UG, EVENTO_PUBLICO, ORGANIZADOR_ESPOL, renderizarApp, respuestaJson } from './prueba/apoyo';
+import {
+  crearFetchFalso,
+  ESTUDIANTE_UG,
+  EVENTO_PUBLICO,
+  ORGANIZADOR_ESPOL,
+  renderizarApp,
+  respuestaJson,
+  ubicacionActual,
+} from './prueba/apoyo';
 
 async function menuPrincipal(): Promise<string[]> {
   const nav = await screen.findByRole('navigation', { name: 'Principal' });
@@ -587,5 +595,143 @@ describe('Mis reservas', () => {
 
     expect(await screen.findByRole('heading', { name: 'Acceso no permitido' })).toBeTruthy();
     expect(fetch.llamadas.some((l) => l.url === '/api/yo/reservas')).toBe(false);
+  });
+});
+
+describe('Filtro del catálogo', () => {
+  const EVENTO_UG: EventoApi = {
+    ...EVENTO_PUBLICO,
+    id: 'evt-ug',
+    titulo: 'Charla de redes en UG',
+    universidadAnfitriona: 'UG',
+    club: { id: 'demo-club-ug', nombre: 'Rama de Redes Ficticia', tipo: 'RAMA' },
+  };
+  const fetchFiltro = () =>
+    crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/eventos': () => respuestaJson(200, { eventos: [EVENTO_PUBLICO, EVENTO_UG] }),
+      'GET /api/eventos?universidad=UG': () => respuestaJson(200, { eventos: [EVENTO_UG] }),
+      'GET /api/eventos?universidad=UCSG': () => respuestaJson(200, { eventos: [] }),
+    });
+
+  it('R7.4 elegir una universidad pide el catálogo filtrado, muestra solo sus eventos y actualiza la URL', async () => {
+    const usuario = userEvent.setup();
+    const fetch = fetchFiltro();
+    renderizarApp('/catalogo', { fetch, token: 'tok' });
+
+    expect(await screen.findByRole('link', { name: EVENTO_PUBLICO.titulo })).toBeTruthy();
+    const filtro = screen.getByLabelText('Universidad anfitriona') as HTMLSelectElement;
+    expect([...filtro.options].map((o) => o.textContent)).toEqual(['Todas', 'ESPOL', 'UG', 'UCSG']);
+
+    await usuario.selectOptions(filtro, 'UG');
+
+    expect(await screen.findByRole('link', { name: EVENTO_UG.titulo })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('link', { name: EVENTO_PUBLICO.titulo })).toBeNull());
+    expect(ubicacionActual()).toBe('/catalogo?universidad=UG');
+    expect(fetch.llamadas.map((l) => l.url)).toContain('/api/eventos?universidad=UG');
+
+    await usuario.selectOptions(filtro, 'Todas');
+    expect(await screen.findByRole('link', { name: EVENTO_PUBLICO.titulo })).toBeTruthy();
+    expect(ubicacionActual()).toBe('/catalogo');
+  });
+
+  it('R7.4 abrir /catalogo?universidad=UCSG aplica el filtro y sin eventos ofrece ver todas', async () => {
+    const usuario = userEvent.setup();
+    renderizarApp('/catalogo?universidad=UCSG', { fetch: fetchFiltro(), token: 'tok' });
+
+    expect(await screen.findByText('No hay eventos próximos de UCSG.')).toBeTruthy();
+    expect((screen.getByLabelText('Universidad anfitriona') as HTMLSelectElement).value).toBe('UCSG');
+    await usuario.click(screen.getByRole('button', { name: 'Ver todas las universidades' }));
+
+    expect(await screen.findByRole('link', { name: EVENTO_UG.titulo })).toBeTruthy();
+    expect(ubicacionActual()).toBe('/catalogo');
+  });
+
+  it('R7.4 un valor desconocido en la URL se trata como Todas y no llega a la API', async () => {
+    const fetch = fetchFiltro();
+    renderizarApp('/catalogo?universidad=MIT', { fetch, token: 'tok' });
+
+    expect(await screen.findByRole('link', { name: EVENTO_PUBLICO.titulo })).toBeTruthy();
+    expect((screen.getByLabelText('Universidad anfitriona') as HTMLSelectElement).value).toBe('');
+    expect(fetch.llamadas.some((l) => l.url.includes('MIT'))).toBe(false);
+  });
+});
+
+describe('URL compartible y retorno tras el inicio de sesión', () => {
+  async function ingresar() {
+    const usuario = userEvent.setup();
+    await usuario.type(await screen.findByLabelText('Correo'), 'est1@ug.demo.test');
+    await usuario.type(screen.getByLabelText('Contraseña'), 'clave-de-prueba-1');
+    await usuario.click(screen.getByRole('button', { name: 'Ingresar' }));
+  }
+
+  it('R7.11 R7.12 sin Sesion, /eventos/X lleva a /ingresar?destino=%2Feventos%2FX y tras ingresar vuelve a la ficha', async () => {
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch: fetchConCuenta(ESTUDIANTE_UG), token: null });
+
+    expect(await screen.findByLabelText('Correo')).toBeTruthy();
+    expect(ubicacionActual()).toBe(`/ingresar?destino=%2Feventos%2F${EVENTO_PUBLICO.id}`);
+    await ingresar();
+
+    expect(await screen.findByRole('heading', { level: 1, name: /Taller de robótica básica/ })).toBeTruthy();
+    expect(ubicacionActual()).toBe(`/eventos/${EVENTO_PUBLICO.id}`);
+  });
+
+  it('R7.12 el destino conserva la consulta: el catálogo filtrado se reabre tras ingresar', async () => {
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/eventos?universidad=UG': () => respuestaJson(200, { eventos: [] }),
+    });
+    renderizarApp('/catalogo?universidad=UG', { fetch, token: null });
+
+    await screen.findByLabelText('Correo');
+    expect(ubicacionActual()).toBe('/ingresar?destino=%2Fcatalogo%3Funiversidad%3DUG');
+    await ingresar();
+
+    expect(await screen.findByText('No hay eventos próximos de UG.')).toBeTruthy();
+    expect(ubicacionActual()).toBe('/catalogo?universidad=UG');
+  });
+
+  it.each(['//evil.example', 'https://evil.example', '/\\evil.example', 'javascript:alert(1)', '%2F%2Fevil.example'])(
+    'R7.13 con destino externo %s, tras ingresar se abre /catalogo',
+    async (destino) => {
+      renderizarApp(`/ingresar?destino=${encodeURIComponent(destino)}`, { fetch: fetchConCuenta(ESTUDIANTE_UG), token: null });
+
+      await ingresar();
+
+      expect(await screen.findByRole('heading', { name: 'Catálogo' })).toBeTruthy();
+      expect(ubicacionActual()).toBe('/catalogo');
+    },
+  );
+
+  it('R7.11 "Copiar enlace" copia la URL absoluta de la ficha y lo confirma', async () => {
+    const usuario = userEvent.setup();
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch: fetchConCuenta(ESTUDIANTE_UG), token: 'tok' });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Copiar enlace' }));
+
+    expect(await screen.findByText('Enlace copiado.')).toBeTruthy();
+    expect(await navigator.clipboard.readText()).toBe(`${window.location.origin}/eventos/${EVENTO_PUBLICO.id}`);
+  });
+
+  it('R7.11 si el portapapeles falla, muestra el enlace en un campo de solo lectura', async () => {
+    const usuario = userEvent.setup();
+    const original = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard');
+    Object.defineProperty(window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error('Permiso denegado')) },
+    });
+    try {
+      renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch: fetchConCuenta(ESTUDIANTE_UG), token: 'tok' });
+
+      await usuario.click(await screen.findByRole('button', { name: 'Copiar enlace' }));
+
+      const campo = (await screen.findByLabelText(/No pudimos copiar el enlace/)) as HTMLInputElement;
+      expect(campo.readOnly).toBe(true);
+      expect(campo.value).toBe(`${window.location.origin}/eventos/${EVENTO_PUBLICO.id}`);
+      expect(screen.queryByText('Enlace copiado.')).toBeNull();
+    } finally {
+      if (original) Object.defineProperty(window.navigator, 'clipboard', original);
+      else delete (window.navigator as { clipboard?: unknown }).clipboard;
+    }
   });
 });

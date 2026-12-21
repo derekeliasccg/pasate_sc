@@ -5,16 +5,20 @@ import type { Context, Hono } from 'hono';
 import {
   errorDeValidacion,
   ErrorPasate,
+  esUniversidad,
   ESTADO_HTTP_MOTIVO,
   evaluarElegibilidad,
+  filtrarCatalogo,
   puedeVerEnlace,
   TEXTO_MOTIVO,
+  UNIVERSIDADES,
   validarEventoNuevo,
   type Club,
   type Evento,
   type Motivo,
   type RegistroCuenta,
   type Reserva,
+  type Universidad,
 } from '@pasate/core';
 import { exigirRol } from '../autorizacion';
 import type { Dependencias, Entorno } from '../contexto';
@@ -26,6 +30,17 @@ import type { EventoConCupos, Repositorio } from '../repositorio/tipos';
 /** Respuesta_Error de un Motivo_Restriccion: código, estado (Req. 8.10) y texto del Modulo_Reglas. */
 function errorMotivo(motivo: Motivo, evento: Evento): ErrorPasate {
   return new ErrorPasate(motivo, ESTADO_HTTP_MOTIVO[motivo], TEXTO_MOTIVO[motivo](evento));
+}
+
+/**
+ * Filtro opcional del catálogo. Sin `universidad` → sin filtro. Un valor que no es exactamente
+ * ESPOL, UG o UCSG, o más de un valor, → 400 `VALIDACION` con el campo `universidad`.
+ */
+function filtroUniversidad(valores: string[] | undefined): Universidad | undefined {
+  if (valores === undefined || valores.length === 0) return undefined;
+  const [valor] = valores;
+  if (valores.length === 1 && esUniversidad(valor)) return valor;
+  throw errorDeValidacion([{ campo: 'universidad', mensaje: `Elige una universidad válida: ${UNIVERSIDADES.join(', ')}.` }]);
 }
 
 const noEncontrado = () => new ErrorPasate('NO_ENCONTRADO', 404, 'El evento no existe.');
@@ -66,14 +81,19 @@ export function crearResolutorClubes(repo: Repositorio) {
 export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
   const esperarReintento = deps.esperarReintento ?? esperarReintentoAleatorio;
 
-  // Catálogo con la elegibilidad de la Sesion en cada evento (Req. 7.3, 7.6). El Enlace_Acceso
-  // solo va en los eventos que la Sesion reservó o que son de su club (Req. 7.10).
+  // Catálogo con la elegibilidad de la Sesion en cada evento (Req. 7.3, 7.6): solo eventos cuyo
+  // fin es posterior al reloj de la app, ordenados por inicio (Req. 7.2). `?universidad=` filtra
+  // por Universidad_Anfitriona (Req. 7.4); es solo de presentación y no entra en ninguna decisión
+  // de autorización ni de elegibilidad. El Enlace_Acceso solo va en los eventos que la Sesion
+  // reservó o que son de su club (Req. 7.10).
   app.get('/eventos', async (c) => {
     const cuenta = c.var.cuenta;
-    const [eventos, reservados] = await Promise.all([
+    const universidad = filtroUniversidad(c.req.queries('universidad'));
+    const [todos, reservados] = await Promise.all([
       deps.repo.listarEventos(),
       cuenta.rol === 'ESTUDIANTE' ? deps.repo.listarIdsEventosReservados(cuenta.sub) : Promise.resolve([]),
     ]);
+    const eventos = filtrarCatalogo(todos, c.var.ahora, universidad);
     const conReserva = new Set(reservados);
     const club = crearResolutorClubes(deps.repo);
     const clubes = await Promise.all(eventos.map((e) => club(e.clubId)));

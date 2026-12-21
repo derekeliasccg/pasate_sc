@@ -4,10 +4,12 @@
 //   (Req. 7.8); a un Organizador no se le muestra (Req. 7.9).
 // - Tras un rechazo se muestra el motivo y se relee la ficha: elegibilidad y cupos (Req. 10.4).
 // - El Enlace_Acceso aparece solo si la API lo envía (Req. 7.10).
+// - La ficha tiene URL propia, se abre directamente y se puede copiar con "Copiar enlace" (Req. 7.11).
 import { Fragment, useCallback, useEffect, useId, useState } from 'react';
 import { useParams } from 'react-router';
 import type { ErrorCliente } from '../api/http';
 import type { EventoApi, ReservaCreadaApi } from '../api/tipos';
+import { CopiarEnlace } from '../componentes/CopiarEnlace';
 import { EtiquetaElegibilidad } from '../componentes/EtiquetaElegibilidad';
 import { AvisoError, Cargando } from '../componentes/Rutas';
 import { cuposVisibles, fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoPolitica, textoSede } from '../formato';
@@ -86,6 +88,7 @@ export function FichaEvento() {
       <p className="meta">
         {e.universidadAnfitriona} · {nombreClub(e)}
       </p>
+      <CopiarEnlace ruta={`/eventos/${encodeURIComponent(e.id)}`} />
       <p>{e.descripcion}</p>
 
       <dl className="datos">
