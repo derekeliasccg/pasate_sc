@@ -6,6 +6,7 @@ import {
   errorDeValidacion,
   ErrorPasate,
   validarEventoNuevo,
+  type Club,
   type Evento,
   type Motivo,
   type RegistroCuenta,
@@ -15,7 +16,7 @@ import {
 import type { Dependencias, Entorno } from '../contexto';
 import { leerJson } from '../http';
 import { eventoJson } from '../presentacion';
-import type { EventoConCupos } from '../repositorio/tipos';
+import type { EventoConCupos, Repositorio } from '../repositorio/tipos';
 
 /** Clasificación de la Reserva (Req. 8.1). La tarea 3.1 la traslada a `@pasate/core` (`clasificar`). */
 function clasificarReserva(universidadEstudiante: Universidad, anfitriona: Universidad): TipoReserva {
@@ -41,16 +42,35 @@ const noEncontrado = () => new ErrorPasate('NO_ENCONTRADO', 404, 'El evento no e
 /** El Organizador_Anfitrion ve el Enlace_Acceso. La regla completa (con Reserva) es la tarea 3.9. */
 const esOrganizadorAnfitrion = (c: RegistroCuenta, e: Evento) => c.rol === 'ORGANIZADOR' && c.clubId === e.clubId;
 
+/**
+ * Resolutor de clubes con caché por solicitud: cada `clubId` se lee una sola vez del repositorio,
+ * aunque varios eventos lo compartan o se pida en paralelo (se guarda la promesa, no el valor).
+ */
+function crearResolutorClubes(repo: Repositorio) {
+  const cache = new Map<string, Promise<Club | null>>();
+  return (id: string): Promise<Club | null> => {
+    let club = cache.get(id);
+    if (!club) {
+      club = repo.obtenerClub(id);
+      cache.set(id, club);
+    }
+    return club;
+  };
+}
+
 export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
   app.get('/eventos', async (c) => {
     const eventos = await deps.repo.listarEventos();
-    return c.json({ eventos: eventos.map((e) => eventoJson(e, { conEnlace: false })) });
+    const club = crearResolutorClubes(deps.repo);
+    const clubes = await Promise.all(eventos.map((e) => club(e.clubId)));
+    return c.json({ eventos: eventos.map((e, i) => eventoJson(e, { conEnlace: false, club: clubes[i] ?? null })) });
   });
 
   app.get('/eventos/:id', async (c) => {
     const evento = await deps.repo.obtenerEvento(c.req.param('id'));
     if (!evento) throw noEncontrado();
-    return c.json({ evento: eventoJson(evento, { conEnlace: esOrganizadorAnfitrion(c.var.cuenta, evento) }) });
+    const club = await deps.repo.obtenerClub(evento.clubId);
+    return c.json({ evento: eventoJson(evento, { conEnlace: esOrganizadorAnfitrion(c.var.cuenta, evento), club }) });
   });
 
   // Publicación (Req. 6.1, 6.2, 6.17): club y universidad del Registro_Cuenta; las claves
@@ -69,7 +89,7 @@ export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
     const evento: Evento = { id: randomUUID(), ...r.datos, clubId: club.id, universidadAnfitriona: club.universidad, esDemo: false };
     await deps.repo.crearEvento(evento);
     const creado: EventoConCupos = { ...evento, reservasInternas: 0, reservasExternas: 0 };
-    return c.json({ evento: eventoJson(creado, { conEnlace: true }) }, 201);
+    return c.json({ evento: eventoJson(creado, { conEnlace: true, club }) }, 201);
   });
 
   // Reserva (Req. 8.1, 8.12): clasificación interna o externa y transacción condicional.

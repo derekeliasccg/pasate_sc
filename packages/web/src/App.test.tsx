@@ -94,13 +94,14 @@ describe('Acceso sin sesión', () => {
 });
 
 describe('Catálogo y ficha', () => {
-  it('R7.2 el catálogo lista los eventos con universidad, facilitador, fecha en Guayaquil y modalidad', async () => {
+  it('R7.2 R7.3 el catálogo lista los eventos con universidad, nombre del club, facilitador, fecha en Guayaquil y modalidad', async () => {
     renderizarApp('/catalogo', { fetch: fetchConCuenta(ESTUDIANTE_UG), token: 'tok' });
 
     const enlace = await screen.findByRole('link', { name: EVENTO_PUBLICO.titulo });
     expect(enlace.getAttribute('href')).toBe(`/eventos/${EVENTO_PUBLICO.id}`);
     const tarjeta = enlace.closest('li') as HTMLElement;
-    expect(within(tarjeta).getByText(/ESPOL/)).toBeTruthy();
+    expect(within(tarjeta).getByText('ESPOL · Club de Robótica Ficticio')).toBeTruthy();
+    expect(within(tarjeta).queryByText(/demo-club-espol-robotica/)).toBeNull();
     expect(within(tarjeta).getByText(/Ana Ficticia/)).toBeTruthy();
     // 15:00 UTC = 10:00 en Guayaquil (UTC-5).
     expect(within(tarjeta).getByText(/jue 10 ene 2030, 10:00 · Presencial/)).toBeTruthy();
@@ -111,6 +112,8 @@ describe('Catálogo y ficha', () => {
     renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch: fetchConCuenta(ESTUDIANTE_UG), token: 'tok' });
 
     expect(await screen.findByRole('heading', { name: /Taller de robótica básica/ })).toBeTruthy();
+    expect(screen.getByText('ESPOL · Club de Robótica Ficticio')).toBeTruthy();
+    expect(screen.queryByText(/demo-club-espol-robotica/)).toBeNull();
     expect(screen.getByText('Ingeniera de demostración.')).toBeTruthy();
     expect(screen.getByText(/jue 10 ene 2030, 10:00 – 12:00/)).toBeTruthy();
     expect(screen.getByText('Campus Prosperina · Edificio 11, aula 201')).toBeTruthy();

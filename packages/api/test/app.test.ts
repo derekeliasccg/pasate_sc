@@ -252,6 +252,15 @@ describe('Publicación de eventos', () => {
     });
   });
 
+  it('R6.1 R7.5 la respuesta 201 incluye el Club_Anfitrion con id, nombre y tipo', async () => {
+    const token = await login(personas.orgEspol);
+    const res = await app.request('/eventos', json(formularioEvento({ clubId: clubUg.id }), token));
+    expect(res.status).toBe(201);
+    const { evento: creado } = (await res.json()) as { evento: Record<string, unknown> };
+    expect(creado.club).toEqual({ id: clubEspol.id, nombre: clubEspol.nombre, tipo: clubEspol.tipo });
+    expect(creado.universidadAnfitriona).toBe('ESPOL');
+  });
+
   it('R6.2 rechaza con 403 PROHIBIDO a un estudiante sin crear el evento', async () => {
     const token = await login(personas.estEspol);
     const res = await app.request('/eventos', json(formularioEvento(), token));
@@ -268,6 +277,48 @@ describe('Publicación de eventos', () => {
     expect(cuerpo.codigo).toBe('VALIDACION');
     expect(cuerpo.campos.map((c) => c.campo)).toEqual(expect.arrayContaining(['titulo', 'aforo']));
     expect(repo.eventos.size).toBe(0);
+  });
+});
+
+describe('Catálogo y ficha', () => {
+  it('R7.3 GET /eventos incluye el nombre y el tipo del club y lee cada club una sola vez', async () => {
+    await repo.crearEvento(evento({ inicio: new Date('2026-12-23T15:00:00.000Z') }));
+    await repo.crearEvento(evento({ inicio: new Date('2026-12-24T15:00:00.000Z') }));
+    await repo.crearEvento(evento({ inicio: new Date('2026-12-25T15:00:00.000Z'), clubId: clubUg.id, universidadAnfitriona: 'UG' }));
+    const token = await login(personas.estUg);
+    const lecturas: string[] = [];
+    const original = repo.obtenerClub.bind(repo);
+    repo.obtenerClub = async (id) => {
+      lecturas.push(id);
+      return original(id);
+    };
+
+    const res = await app.request('/eventos', conToken(token));
+    expect(res.status).toBe(200);
+    const { eventos } = (await res.json()) as { eventos: Record<string, unknown>[] };
+    expect(eventos.map((e) => e.club)).toEqual([
+      { id: clubEspol.id, nombre: clubEspol.nombre, tipo: 'CLUB' },
+      { id: clubEspol.id, nombre: clubEspol.nombre, tipo: 'CLUB' },
+      { id: clubUg.id, nombre: clubUg.nombre, tipo: 'RAMA' },
+    ]);
+    expect(lecturas.sort()).toEqual([clubEspol.id, clubUg.id].sort());
+  });
+
+  it('R7.5 GET /eventos/:id incluye el Club_Anfitrion; si el club no existe, club es null', async () => {
+    const e = evento();
+    const huerfano = evento({ clubId: 'club-inexistente' });
+    await repo.crearEvento(e);
+    await repo.crearEvento(huerfano);
+    const token = await login(personas.estUg);
+
+    const res = await app.request(`/eventos/${e.id}`, conToken(token));
+    expect(res.status).toBe(200);
+    const { evento: ficha } = (await res.json()) as { evento: Record<string, unknown> };
+    expect(ficha.club).toEqual({ id: clubEspol.id, nombre: clubEspol.nombre, tipo: 'CLUB' });
+
+    const sinClub = await app.request(`/eventos/${huerfano.id}`, conToken(token));
+    expect(sinClub.status).toBe(200);
+    expect(((await sinClub.json()) as { evento: Record<string, unknown> }).evento.club).toBeNull();
   });
 });
 

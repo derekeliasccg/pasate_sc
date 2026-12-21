@@ -6,7 +6,7 @@ import { useParams } from 'react-router';
 import type { ErrorCliente, Resultado } from '../api/http';
 import type { EventoApi, ReservaCreadaApi, SedeApi } from '../api/tipos';
 import { AvisoError, Cargando } from '../componentes/Rutas';
-import { bolsasVisibles, fechaYHoras, TEXTO_MODALIDAD, textoPolitica } from '../formato';
+import { bolsasVisibles, fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoPolitica } from '../formato';
 import { useCuenta, useServicios } from '../sesion/Sesion';
 
 const textoSede = (s: SedeApi) => [s.campus, s.lugar].filter((t) => t !== '').join(' · ');
@@ -58,7 +58,7 @@ export function FichaEvento() {
         {e.esDemo && <span className="insignia">Demo</span>}
       </h1>
       <p className="meta">
-        {e.universidadAnfitriona} · Club: {e.clubId}
+        {e.universidadAnfitriona} · {nombreClub(e)}
       </p>
       <p>{e.descripcion}</p>
 

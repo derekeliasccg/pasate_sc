@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import type { Resultado } from '../api/http';
 import type { EventoApi } from '../api/tipos';
 import { AvisoError, Cargando } from '../componentes/Rutas';
-import { bolsasVisibles, fechaHora, TEXTO_MODALIDAD } from '../formato';
+import { bolsasVisibles, fechaHora, nombreClub, TEXTO_MODALIDAD } from '../formato';
 import { useCuenta, useServicios } from '../sesion/Sesion';
 
 export function Catalogo() {
@@ -37,7 +37,7 @@ export function Catalogo() {
                 {e.esDemo && <span className="insignia">Demo</span>}
               </h2>
               <p className="meta">
-                {e.universidadAnfitriona} · Club: {e.clubId}
+                {e.universidadAnfitriona} · {nombreClub(e)}
               </p>
               <p>Facilitador: {e.facilitador.nombre}</p>
               <p>

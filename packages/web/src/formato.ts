@@ -20,6 +20,11 @@ function lista(universidades: readonly Universidad[]): string {
   return `${universidades.slice(0, -1).join(', ')} y ${universidades[universidades.length - 1]}`;
 }
 
+/** Nombre del Club_Anfitrion para tarjetas y fichas; nunca muestra el ID interno (Req. 7.3, 7.5). */
+export function nombreClub(e: Pick<EventoApi, 'club'>): string {
+  return e.club?.nombre ?? 'Club no disponible';
+}
+
 /** Politica_Inscripcion en lenguaje claro (Req. 7.5). */
 export function textoPolitica(e: Pick<EventoApi, 'politica' | 'universidadAnfitriona' | 'invitadas'>): string {
   switch (e.politica) {

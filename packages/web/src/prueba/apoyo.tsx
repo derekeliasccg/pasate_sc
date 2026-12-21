@@ -91,7 +91,7 @@ export const EVENTO_PUBLICO: EventoApi = {
   cupoExterno: 5,
   cupoInterno: 15,
   disponibles: { internos: 15, externos: 5 },
-  clubId: 'demo-club-espol-robotica',
+  club: { id: 'demo-club-espol-robotica', nombre: 'Club de Robótica Ficticio', tipo: 'CLUB' },
   universidadAnfitriona: 'ESPOL',
   esDemo: true,
 };

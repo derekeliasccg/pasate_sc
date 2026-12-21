@@ -1,6 +1,6 @@
 // Formas JSON de las respuestas de la Pasate_API (ver `packages/api/src/presentacion.ts`).
 // Las fechas viajan como ISO 8601 UTC.
-import type { Modalidad, Politica, Rol, TipoReserva, Universidad } from '@pasate/core';
+import type { Modalidad, Politica, Rol, TipoClub, TipoReserva, Universidad } from '@pasate/core';
 
 /** `GET /yo`: la Cuenta de la Sesion. La interfaz se decide con este `rol` (Req. 1.9). */
 export interface CuentaApi {
@@ -25,6 +25,13 @@ export interface SedeApi {
   lugar: string;
 }
 
+/** Club_Anfitrion que acompaña a cada evento. */
+export interface ClubResumenApi {
+  id: string;
+  nombre: string;
+  tipo: TipoClub;
+}
+
 /** Evento del Catalogo y de la Ficha_Evento. */
 export interface EventoApi {
   id: string;
@@ -43,7 +50,8 @@ export interface EventoApi {
   cupoExterno: number;
   cupoInterno: number;
   disponibles: { internos: number; externos: number };
-  clubId: string;
+  /** `null` si el club ya no existe en el Almacen_Datos. */
+  club: ClubResumenApi | null;
   universidadAnfitriona: Universidad;
   esDemo: boolean;
 }
