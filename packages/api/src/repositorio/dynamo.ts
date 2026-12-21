@@ -24,11 +24,12 @@ import {
   itemAEvento,
   reservaAItem,
   type ItemClub,
+  type ItemCredLocal,
   type ItemCuenta,
   type ItemEvento,
 } from './items';
 import { INDICE_GSI1 } from './tabla';
-import type { EventoConCupos, Repositorio, ResultadoReserva } from './tipos';
+import type { CredencialLocal, EventoConCupos, Repositorio, RepositorioCredLocal, ResultadoReserva } from './tipos';
 
 const CAMPO_CONTADOR: Readonly<Record<TipoReserva, 'reservasInternas' | 'reservasExternas'>> = {
   INTERNA: 'reservasInternas',
@@ -40,11 +41,19 @@ interface MotivoCancelacion {
 }
 
 /** Repositorio sobre la tabla única de DynamoDB (o DynamoDB Local). */
-export class RepositorioDynamo implements Repositorio {
+export class RepositorioDynamo implements Repositorio, RepositorioCredLocal {
   constructor(
     private readonly doc: DynamoDBDocumentClient,
     private readonly tabla: string,
   ) {}
+
+  /** Solo lo usa la Identidad_Local; en AWS no existen ítems `LOCALAUTH#`. */
+  async obtenerCredLocal(correo: string): Promise<CredencialLocal | null> {
+    const r = await this.doc.send(new GetCommand({ TableName: this.tabla, Key: clave.credLocal(correo) }));
+    if (!r.Item) return null;
+    const item = r.Item as ItemCredLocal;
+    return { sub: item.sub, hash: item.hash, sal: item.sal };
+  }
 
   async obtenerCuenta(sub: string): Promise<RegistroCuenta | null> {
     const r = await this.doc.send(new GetCommand({ TableName: this.tabla, Key: clave.cuenta(sub) }));

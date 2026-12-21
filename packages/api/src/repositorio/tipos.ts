@@ -32,3 +32,15 @@ export interface Repositorio {
   /** Crea la Reserva y descuenta un cupo de su bolsa en una sola transacción condicional (Req. 9.1). */
   reservar(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): Promise<ResultadoReserva>;
 }
+
+/** Credencial de la Identidad_Local: `sub` y hash `scrypt`, nunca la contraseña. */
+export interface CredencialLocal {
+  sub: string;
+  hash: string;
+  sal: string;
+}
+
+/** Lectura de credenciales de la Identidad_Local (solo en el Entorno_Local). */
+export interface RepositorioCredLocal {
+  obtenerCredLocal(correo: string): Promise<CredencialLocal | null>;
+}

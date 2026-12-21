@@ -1,0 +1,390 @@
+// Pruebas HTTP de la app Hono con la Identidad_Local y un repositorio en memoria.
+// Las contraseñas se generan en cada ejecución; no se usa el `.env`.
+import { randomBytes, randomUUID } from 'node:crypto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Club, Evento, RegistroCuenta } from '@pasate/core';
+import { CABECERA_ID_SOLICITUD, createApp } from '../src/app';
+import { hashearContrasena } from '../src/identidad/hashLocal';
+import { crearIdentidadLocal, DURACION_TOKEN_SEGUNDOS } from '../src/identidad/local';
+import { crearLoggerJson } from '../src/log';
+import { RepositorioPrueba } from './apoyo/repoPrueba';
+
+const ENV_LOCAL = { PASATE_ENTORNO: 'local', PASATE_IDENTIDAD: 'local' };
+const ORIGEN = 'http://localhost:5173';
+const INICIO = new Date('2026-12-21T15:00:00.000Z');
+
+const contrasena = () => `pr${randomBytes(9).toString('hex')}9`;
+
+interface Persona {
+  cuenta: RegistroCuenta;
+  contrasena: string;
+}
+
+function cuenta(datos: Pick<RegistroCuenta, 'universidad' | 'rol' | 'nombre' | 'apellido'> & { clubId?: string; correo: string }): RegistroCuenta {
+  return {
+    sub: randomUUID(),
+    intereses: [],
+    esDemo: true,
+    creadoPorRegistro: false,
+    ...(datos.rol === 'ESTUDIANTE' ? { carrera: 'Ingeniería de Prueba' } : {}),
+    ...datos,
+  };
+}
+
+const clubEspol: Club = {
+  id: 'club-espol-prueba',
+  nombre: 'Club de Prueba ESPOL',
+  tipo: 'CLUB',
+  universidad: 'ESPOL',
+  descripcion: 'Club ficticio de pruebas.',
+  enlaces: [],
+  esDemo: true,
+};
+const clubUg: Club = { ...clubEspol, id: 'club-ug-prueba', nombre: 'Rama de Prueba UG', tipo: 'RAMA', universidad: 'UG' };
+
+function evento(cambios: Partial<Evento> = {}): Evento {
+  return {
+    id: randomUUID(),
+    titulo: 'Taller de prueba',
+    descripcion: 'Taller ficticio para pruebas HTTP.',
+    facilitador: { nombre: 'Facilitadora Prueba', resena: '' },
+    inicio: new Date('2026-12-23T15:00:00.000Z'),
+    fin: new Date('2026-12-23T17:00:00.000Z'),
+    modalidad: 'PRESENCIAL',
+    sede: { campus: 'Campus Prueba', lugar: 'Aula 101' },
+    instrucciones: 'Entrar por la puerta principal con la reserva.',
+    aforo: 4,
+    politica: 'PUBLICO_GENERAL',
+    invitadas: [],
+    cupoExterno: 2,
+    clubId: clubEspol.id,
+    universidadAnfitriona: 'ESPOL',
+    esDemo: true,
+    ...cambios,
+  };
+}
+
+const formularioEvento = (cambios: Record<string, unknown> = {}) => ({
+  titulo: 'Taller de Hono',
+  descripcion: 'Aprende a crear APIs con Hono en una tarde.',
+  facilitador: { nombre: 'Facilitador Uno', resena: 'Desarrollador ficticio.' },
+  fecha: '2026-12-23',
+  horaInicio: '10:00',
+  horaFin: '12:00',
+  modalidad: 'PRESENCIAL',
+  sede: { campus: 'Campus Prueba', lugar: 'Laboratorio 3' },
+  instrucciones: 'Presenta tu reserva en la garita.',
+  aforo: 10,
+  politica: 'PUBLICO_GENERAL',
+  cupoExterno: 4,
+  ...cambios,
+});
+
+let repo: RepositorioPrueba;
+let ahora: Date;
+let lineasLog: string[];
+let app: ReturnType<typeof createApp>;
+let personas: Record<'orgEspol' | 'orgUg' | 'estEspol' | 'estUg' | 'sinRegistro', Persona>;
+
+async function registrar(c: RegistroCuenta, conRegistro = true): Promise<Persona> {
+  const clave = contrasena();
+  const { hash, sal } = await hashearContrasena(clave);
+  repo.credenciales.set(c.correo.toLowerCase(), { sub: c.sub, hash, sal });
+  if (conRegistro) repo.cuentas.set(c.sub, c);
+  return { cuenta: c, contrasena: clave };
+}
+
+function crearAppPrueba(r = repo) {
+  const identidad = crearIdentidadLocal({ credenciales: r, reloj: () => ahora, env: ENV_LOCAL });
+  return createApp({
+    repo: r,
+    identidad: identidad.resolver,
+    rutasIdentidadLocal: identidad.rutas,
+    reloj: () => ahora,
+    log: crearLoggerJson((l) => lineasLog.push(l)),
+    origenWeb: ORIGEN,
+  });
+}
+
+const json = (cuerpo: unknown, token?: string): RequestInit => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+  body: JSON.stringify(cuerpo),
+});
+const conToken = (token: string, init: RequestInit = {}): RequestInit => ({
+  ...init,
+  headers: { ...(init.headers as Record<string, string> | undefined), authorization: `Bearer ${token}` },
+});
+
+async function login(p: Persona, a = app): Promise<string> {
+  const res = await a.request('/local/auth/login', json({ correo: p.cuenta.correo, contrasena: p.contrasena }));
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { token: string }).token;
+}
+
+beforeEach(async () => {
+  repo = new RepositorioPrueba();
+  ahora = new Date(INICIO);
+  lineasLog = [];
+  repo.clubes.set(clubEspol.id, clubEspol);
+  repo.clubes.set(clubUg.id, clubUg);
+  const [orgEspol, orgUg, estEspol, estUg, sinRegistro] = await Promise.all([
+    registrar(cuenta({ correo: 'org.prueba@espol.demo.test', nombre: 'Orfelina', apellido: 'Pruebas', universidad: 'ESPOL', rol: 'ORGANIZADOR', clubId: clubEspol.id })),
+    registrar(cuenta({ correo: 'org.prueba@ug.demo.test', nombre: 'Ubaldo', apellido: 'Ensayo', universidad: 'UG', rol: 'ORGANIZADOR', clubId: clubUg.id })),
+    registrar(cuenta({ correo: 'est.prueba@espol.demo.test', nombre: 'Eulalia', apellido: 'Interna', universidad: 'ESPOL', rol: 'ESTUDIANTE' })),
+    registrar(cuenta({ correo: 'est.prueba@ug.demo.test', nombre: 'Gumersindo', apellido: 'Externo', universidad: 'UG', rol: 'ESTUDIANTE' })),
+    registrar(cuenta({ correo: 'sin.registro@ucsg.demo.test', nombre: 'Sinforoso', apellido: 'Huerfano', universidad: 'UCSG', rol: 'ESTUDIANTE' }), false),
+  ]);
+  personas = { orgEspol: orgEspol!, orgUg: orgUg!, estEspol: estEspol!, estUg: estUg!, sinRegistro: sinRegistro! };
+  app = crearAppPrueba();
+});
+
+describe('Identidad_Local', () => {
+  it('R1.2 rechaza con el mismo mensaje genérico una cuenta inexistente y una contraseña incorrecta', async () => {
+    const inexistente = await app.request('/local/auth/login', json({ correo: 'nadie@espol.demo.test', contrasena: 'otraClave123' }));
+    const incorrecta = await app.request('/local/auth/login', json({ correo: personas.estUg.cuenta.correo, contrasena: 'otraClave123' }));
+    expect(inexistente.status).toBe(401);
+    expect(incorrecta.status).toBe(401);
+    const a = (await inexistente.json()) as Record<string, unknown>;
+    const b = (await incorrecta.json()) as Record<string, unknown>;
+    expect(a.codigo).toBe('CREDENCIALES_INVALIDAS');
+    expect({ ...a, idSolicitud: undefined }).toEqual({ ...b, idSolicitud: undefined });
+    expect(a).not.toHaveProperty('token');
+  });
+
+  it('R1.2 emite un token con credenciales válidas, sin distinguir mayúsculas en el correo', async () => {
+    const res = await app.request(
+      '/local/auth/login',
+      json({ correo: personas.estUg.cuenta.correo.toUpperCase(), contrasena: personas.estUg.contrasena }),
+    );
+    expect(res.status).toBe(200);
+    const cuerpo = (await res.json()) as { token: string; expiraEn: string };
+    expect(cuerpo.token.split('.')).toHaveLength(3);
+    expect(new Date(cuerpo.expiraEn).getTime()).toBe(ahora.getTime() + DURACION_TOKEN_SEGUNDOS * 1000);
+  });
+});
+
+describe('Autenticación de rutas protegidas', () => {
+  const rutas: [string, RequestInit?][] = [
+    ['/yo'],
+    ['/eventos'],
+    ['/eventos/cualquiera'],
+    ['/eventos', json(formularioEvento())],
+    ['/eventos/cualquiera/reservas', json({})],
+  ];
+
+  it('R1.11 responde 401 sin token y sin datos del recurso', async () => {
+    for (const [ruta, init] of rutas) {
+      const res = await app.request(ruta, init);
+      expect(res.status, ruta).toBe(401);
+      const cuerpo = (await res.json()) as Record<string, unknown>;
+      expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'idSolicitud', 'mensaje']);
+      expect(cuerpo.codigo).toBe('NO_AUTENTICADO');
+    }
+  });
+
+  it('R1.11 responde 401 con un token malformado o firmado por otra instancia', async () => {
+    const otraApp = crearAppPrueba();
+    const ajeno = await login(personas.estUg, otraApp);
+    for (const token of ['basura', 'a.b.c', ajeno]) {
+      const res = await app.request('/yo', conToken(token));
+      expect(res.status).toBe(401);
+    }
+  });
+
+  it('R1.11 responde 401 con un token vencido (60 minutos)', async () => {
+    const token = await login(personas.estUg);
+    ahora = new Date(INICIO.getTime() + (DURACION_TOKEN_SEGUNDOS - 1) * 1000);
+    expect((await app.request('/yo', conToken(token))).status).toBe(200);
+    ahora = new Date(INICIO.getTime() + DURACION_TOKEN_SEGUNDOS * 1000);
+    expect((await app.request('/yo', conToken(token))).status).toBe(401);
+  });
+
+  it('R1.11 responde 401 con un token revocado por logout', async () => {
+    const token = await login(personas.estUg);
+    expect((await app.request('/yo', conToken(token))).status).toBe(200);
+    const salida = await app.request('/local/auth/logout', conToken(token, { method: 'POST' }));
+    expect(salida.status).toBe(204);
+    expect((await app.request('/yo', conToken(token))).status).toBe(401);
+  });
+
+  it('R1.5 responde 403 CUENTA_SIN_REGISTRO si el token es válido pero falta el Registro_Cuenta', async () => {
+    const token = await login(personas.sinRegistro);
+    const res = await app.request('/yo', conToken(token));
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { codigo: string }).codigo).toBe('CUENTA_SIN_REGISTRO');
+  });
+
+  it('R1.5 GET /yo devuelve Universidad, Rol y Club del Registro_Cuenta, ignorando cabeceras y consulta', async () => {
+    const token = await login(personas.orgEspol);
+    const res = await app.request('/yo?universidad=UG&rol=ESTUDIANTE', {
+      headers: { authorization: `Bearer ${token}`, 'x-universidad': 'UG', 'x-rol': 'ESTUDIANTE' },
+    });
+    expect(res.status).toBe(200);
+    const yo = (await res.json()) as Record<string, unknown>;
+    expect(yo).toMatchObject({ universidad: 'ESPOL', rol: 'ORGANIZADOR', clubId: clubEspol.id, correo: personas.orgEspol.cuenta.correo });
+  });
+
+  it('GET /salud es público', async () => {
+    const res = await app.request('/salud');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ estado: 'ok' });
+  });
+});
+
+describe('Publicación de eventos', () => {
+  it('R6.1 publica en el club y la universidad de la sesión aunque el cuerpo traiga otros', async () => {
+    const token = await login(personas.orgEspol);
+    const res = await app.request(
+      '/eventos',
+      json(formularioEvento({ clubId: clubUg.id, universidadAnfitriona: 'UG', esDemo: true, reservasExternas: 3 }), token),
+    );
+    expect(res.status).toBe(201);
+    const { evento: creado } = (await res.json()) as { evento: { id: string } };
+    const guardado = repo.eventos.get(creado.id);
+    expect(guardado).toMatchObject({
+      clubId: clubEspol.id,
+      universidadAnfitriona: 'ESPOL',
+      esDemo: false,
+      reservasInternas: 0,
+      reservasExternas: 0,
+      inicio: new Date('2026-12-23T15:00:00.000Z'),
+    });
+  });
+
+  it('R6.2 rechaza con 403 PROHIBIDO a un estudiante sin crear el evento', async () => {
+    const token = await login(personas.estEspol);
+    const res = await app.request('/eventos', json(formularioEvento(), token));
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { codigo: string }).codigo).toBe('PROHIBIDO');
+    expect(repo.eventos.size).toBe(0);
+  });
+
+  it('R6.17 R20.2 responde 400 VALIDACION con los campos inválidos y no crea el evento', async () => {
+    const token = await login(personas.orgEspol);
+    const res = await app.request('/eventos', json(formularioEvento({ titulo: 'ab', aforo: 0 }), token));
+    expect(res.status).toBe(400);
+    const cuerpo = (await res.json()) as { codigo: string; campos: { campo: string }[] };
+    expect(cuerpo.codigo).toBe('VALIDACION');
+    expect(cuerpo.campos.map((c) => c.campo)).toEqual(expect.arrayContaining(['titulo', 'aforo']));
+    expect(repo.eventos.size).toBe(0);
+  });
+});
+
+describe('Reservas', () => {
+  it('R8.1 clasifica como interna la reserva de la universidad anfitriona y como externa la de otra', async () => {
+    const e = evento();
+    await repo.crearEvento(e);
+    const interna = await app.request(`/eventos/${e.id}/reservas`, json({}, await login(personas.estEspol)));
+    const externa = await app.request(`/eventos/${e.id}/reservas`, json({}, await login(personas.estUg)));
+    expect(interna.status).toBe(201);
+    expect(externa.status).toBe(201);
+    expect(((await interna.json()) as { reserva: { tipo: string } }).reserva.tipo).toBe('INTERNA');
+    expect(((await externa.json()) as { reserva: { tipo: string } }).reserva.tipo).toBe('EXTERNA');
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasInternas: 1, reservasExternas: 1 });
+  });
+
+  it('R8.1 R1.6 la universidad enviada en el cuerpo no cambia la clasificación', async () => {
+    const e = evento();
+    await repo.crearEvento(e);
+    const res = await app.request(
+      `/eventos/${e.id}/reservas`,
+      json({ universidad: 'ESPOL', rol: 'ESTUDIANTE', sub: personas.estEspol.cuenta.sub }, await login(personas.estUg)),
+    );
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { reserva: { tipo: string } }).reserva.tipo).toBe('EXTERNA');
+    expect(repo.reservas.has(`${e.id}#${personas.estUg.cuenta.sub}`)).toBe(true);
+    expect(repo.reservas.has(`${e.id}#${personas.estEspol.cuenta.sub}`)).toBe(false);
+  });
+
+  it('R8.12 una reserva válida responde 201 con sede, instrucciones y enlace si aplica', async () => {
+    const e = evento({ modalidad: 'HIBRIDA', enlaceAcceso: 'https://reunion.demo.test/sala' });
+    await repo.crearEvento(e);
+    const res = await app.request(`/eventos/${e.id}/reservas`, json({}, await login(personas.estUg)));
+    expect(res.status).toBe(201);
+    const cuerpo = (await res.json()) as Record<string, unknown>;
+    expect(cuerpo).toMatchObject({
+      sede: { campus: 'Campus Prueba', lugar: 'Aula 101' },
+      instrucciones: e.instrucciones,
+      enlaceAcceso: 'https://reunion.demo.test/sala',
+    });
+  });
+
+  it('R8.6 una segunda reserva del mismo estudiante responde 409 YA_RESERVADO sin descontar cupo', async () => {
+    const e = evento();
+    await repo.crearEvento(e);
+    const token = await login(personas.estUg);
+    expect((await app.request(`/eventos/${e.id}/reservas`, json({}, token))).status).toBe(201);
+    const res = await app.request(`/eventos/${e.id}/reservas`, json({}, token));
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { codigo: string }).codigo).toBe('YA_RESERVADO');
+    expect(repo.eventos.get(e.id)?.reservasExternas).toBe(1);
+  });
+
+  it('R8.2 rechaza a un organizador con 403 NO_ES_ESTUDIANTE', async () => {
+    const e = evento({ clubId: clubUg.id, universidadAnfitriona: 'UG' });
+    await repo.crearEvento(e);
+    const res = await app.request(`/eventos/${e.id}/reservas`, json({}, await login(personas.orgEspol)));
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { codigo: string }).codigo).toBe('NO_ES_ESTUDIANTE');
+    expect(repo.reservas.size).toBe(0);
+  });
+
+  it('R8.11 responde 404 si el evento no existe', async () => {
+    const res = await app.request('/eventos/no-existe/reservas', json({}, await login(personas.estUg)));
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { codigo: string }).codigo).toBe('NO_ENCONTRADO');
+  });
+});
+
+describe('Respuesta_Error y logs', () => {
+  it('R20.1 R20.5 la Respuesta_Error lleva el idSolicitud de la cabecera y del log', async () => {
+    const res = await app.request('/yo');
+    const cuerpo = (await res.json()) as { idSolicitud: string };
+    expect(cuerpo.idSolicitud).toMatch(/^[0-9a-f-]{36}$/);
+    expect(res.headers.get(CABECERA_ID_SOLICITUD)).toBe(cuerpo.idSolicitud);
+    const entrada = lineasLog.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.idSolicitud === cuerpo.idSolicitud);
+    expect(entrada).toMatchObject({ evento: 'solicitud', estado: 401, codigo: 'NO_AUTENTICADO', ruta: '/yo' });
+  });
+
+  it('R20.4 un error no previsto responde 500 ERROR_INTERNO sin el mensaje original', async () => {
+    const roto = new RepositorioPrueba();
+    for (const [k, v] of repo.credenciales) roto.credenciales.set(k, v);
+    roto.obtenerCuenta = async () => {
+      throw new Error('detalle interno secreto');
+    };
+    const a = crearAppPrueba(roto);
+    const res = await a.request('/yo', conToken(await login(personas.estUg, a)));
+    expect(res.status).toBe(500);
+    const texto = await res.text();
+    expect(JSON.parse(texto)).toMatchObject({ codigo: 'ERROR_INTERNO' });
+    expect(texto).not.toContain('detalle interno secreto');
+    expect(lineasLog.join('\n')).not.toContain('detalle interno secreto');
+    expect(lineasLog.some((l) => l.includes('"evento":"excepcion"'))).toBe(true);
+  });
+
+  it('R16.10 los logs no contienen tokens, contraseñas, correos, nombres ni el sub', async () => {
+    const e = evento();
+    await repo.crearEvento(e);
+    const p = personas.estUg;
+    const token = await login(p);
+    await app.request('/yo', conToken(token));
+    await app.request(`/eventos/${e.id}/reservas`, json({}, token));
+    await app.request('/local/auth/login', json({ correo: p.cuenta.correo, contrasena: 'incorrecta123' }));
+    await app.request('/local/auth/logout', conToken(token, { method: 'POST' }));
+    const log = lineasLog.join('\n');
+    expect(lineasLog.length).toBeGreaterThanOrEqual(5);
+    for (const prohibido of [token, p.contrasena, 'incorrecta123', p.cuenta.correo, p.cuenta.nombre, p.cuenta.apellido, p.cuenta.sub]) {
+      expect(log).not.toContain(prohibido);
+    }
+  });
+});
+
+describe('CORS', () => {
+  it('R1.13 solo acepta el origen configurado de la web', async () => {
+    const propio = await app.request('/salud', { headers: { origin: ORIGEN } });
+    const ajeno = await app.request('/salud', { headers: { origin: 'https://ajeno.demo.test' } });
+    expect(propio.headers.get('access-control-allow-origin')).toBe(ORIGEN);
+    expect(ajeno.headers.get('access-control-allow-origin')).not.toBe('https://ajeno.demo.test');
+  });
+});

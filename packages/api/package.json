@@ -9,14 +9,19 @@
     "./items": "./src/repositorio/items.ts",
     "./config": "./src/repositorio/config.ts",
     "./dynamo": "./src/repositorio/dynamo.ts",
-    "./hashLocal": "./src/identidad/hashLocal.ts"
+    "./hashLocal": "./src/identidad/hashLocal.ts",
+    "./app": "./src/app.ts"
   },
   "scripts": {
+    "dev": "tsx --env-file-if-exists=../../.env src/local.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1194.0",
     "@aws-sdk/lib-dynamodb": "^3.1194.0",
-    "@pasate/core": "^0.1.0"
+    "@hono/node-server": "^2.1.13",
+    "@pasate/core": "^0.1.0",
+    "hono": "^5.0.4",
+    "zod": "^4.6.7"
   }
 }
