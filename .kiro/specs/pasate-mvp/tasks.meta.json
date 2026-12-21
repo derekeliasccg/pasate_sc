@@ -106,6 +106,18 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797877922492
       }
+    ],
+    "2. Checkpoint: demo mínima en local": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797888717876
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797889647416
+      }
     ]
   }
 }

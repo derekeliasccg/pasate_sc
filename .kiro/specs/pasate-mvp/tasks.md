@@ -56,7 +56,7 @@ Reglas de ejecución:
     - Contra el servidor local: un organizador ESPOL publica un evento Publico_General, un estudiante UG lo reserva y recibe 201, y el contador externo sube a 1
     - _Requirements: 6.1, 8.12_
 
-- [ ] 2. Checkpoint: demo mínima en local
+- [x] 2. Checkpoint: demo mínima en local
   - Verificar que pasan todas las pruebas y recorrer manualmente login → publicar → catálogo → reservar. Preguntar al usuario si hay dudas antes de seguir.
 
 ### Fase 2: Permisos y reserva
