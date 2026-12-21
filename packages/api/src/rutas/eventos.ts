@@ -3,38 +3,25 @@
 import { randomUUID } from 'node:crypto';
 import type { Hono } from 'hono';
 import {
+  clasificar,
   errorDeValidacion,
   ErrorPasate,
+  ESTADO_HTTP_MOTIVO,
+  TEXTO_MOTIVO,
   validarEventoNuevo,
   type Club,
   type Evento,
   type Motivo,
   type RegistroCuenta,
-  type TipoReserva,
-  type Universidad,
 } from '@pasate/core';
 import type { Dependencias, Entorno } from '../contexto';
 import { leerJson } from '../http';
 import { eventoJson } from '../presentacion';
 import type { EventoConCupos, Repositorio } from '../repositorio/tipos';
 
-/** Clasificación de la Reserva (Req. 8.1). La tarea 3.1 la traslada a `@pasate/core` (`clasificar`). */
-function clasificarReserva(universidadEstudiante: Universidad, anfitriona: Universidad): TipoReserva {
-  return universidadEstudiante === anfitriona ? 'INTERNA' : 'EXTERNA';
-}
-
-/** Textos provisionales de los motivos; la tarea 3.1 los reemplaza por `TEXTO_MOTIVO` del core. */
-const MENSAJE_MOTIVO: Readonly<Partial<Record<Motivo, string>>> = {
-  NO_ES_ESTUDIANTE: 'Solo los estudiantes pueden reservar.',
-  EVENTO_INICIADO: 'El evento ya comenzó; no admite reservas.',
-  YA_RESERVADO: 'Ya tienes una reserva en este evento.',
-  CUPOS_INTERNOS_AGOTADOS: 'No quedan cupos para estudiantes de la universidad anfitriona.',
-  CUPOS_EXTERNOS_AGOTADOS: 'No quedan cupos para estudiantes de otras universidades.',
-};
-
-function errorMotivo(motivo: Motivo): ErrorPasate {
-  const estado = motivo === 'NO_ES_ESTUDIANTE' ? 403 : 409;
-  return new ErrorPasate(motivo, estado, MENSAJE_MOTIVO[motivo] ?? 'No puedes reservar en este evento.');
+/** Respuesta_Error de un Motivo_Restriccion: código, estado (Req. 8.10) y texto del Modulo_Reglas. */
+function errorMotivo(motivo: Motivo, evento: Evento): ErrorPasate {
+  return new ErrorPasate(motivo, ESTADO_HTTP_MOTIVO[motivo], TEXTO_MOTIVO[motivo](evento));
 }
 
 const noEncontrado = () => new ErrorPasate('NO_ENCONTRADO', 404, 'El evento no existe.');
@@ -99,21 +86,21 @@ export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
     const ahora = c.var.ahora;
     const evento = await deps.repo.obtenerEvento(c.req.param('id'));
     if (!evento) throw noEncontrado();
-    if (cuenta.rol !== 'ESTUDIANTE') throw errorMotivo('NO_ES_ESTUDIANTE');
-    if (evento.inicio.getTime() <= ahora.getTime()) throw errorMotivo('EVENTO_INICIADO');
+    if (cuenta.rol !== 'ESTUDIANTE') throw errorMotivo('NO_ES_ESTUDIANTE', evento);
+    if (evento.inicio.getTime() <= ahora.getTime()) throw errorMotivo('EVENTO_INICIADO', evento);
 
-    const tipo = clasificarReserva(cuenta.universidad, evento.universidadAnfitriona);
+    const tipo = clasificar(cuenta.universidad, evento.universidadAnfitriona);
     const r = await deps.repo.reservar(evento, cuenta, tipo, ahora);
     if (!r.ok) {
-      if (r.causa === 'DUPLICADA') throw errorMotivo('YA_RESERVADO');
+      if (r.causa === 'DUPLICADA') throw errorMotivo('YA_RESERVADO', evento);
       if (r.causa === 'CONFLICTO') {
         throw new ErrorPasate('CONFLICTO_TEMPORAL', 503, 'Hay mucha demanda en este evento. Intenta de nuevo.');
       }
       // CONDICION_EVENTO: releer para distinguir evento eliminado, iniciado o bolsa llena.
       const actual = await deps.repo.obtenerEvento(evento.id);
       if (!actual) throw noEncontrado();
-      if (actual.inicio.getTime() <= ahora.getTime()) throw errorMotivo('EVENTO_INICIADO');
-      throw errorMotivo(tipo === 'INTERNA' ? 'CUPOS_INTERNOS_AGOTADOS' : 'CUPOS_EXTERNOS_AGOTADOS');
+      if (actual.inicio.getTime() <= ahora.getTime()) throw errorMotivo('EVENTO_INICIADO', actual);
+      throw errorMotivo(tipo === 'INTERNA' ? 'CUPOS_INTERNOS_AGOTADOS' : 'CUPOS_EXTERNOS_AGOTADOS', actual);
     }
 
     const conEnlace = evento.modalidad !== 'PRESENCIAL' && evento.enlaceAcceso !== undefined;
