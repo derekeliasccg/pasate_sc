@@ -2,7 +2,7 @@
 // tarjeta, con texto e icono (Req. 7.3, 14.7). El filtro por Universidad_Anfitriona vive en la
 // URL (`/catalogo?universidad=UG`), así se puede compartir y sobrevive al inicio de sesión
 // (Req. 7.4, 7.12); la API aplica el mismo filtro.
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { esUniversidad, UNIVERSIDADES, type Universidad } from '@pasate/core';
 import type { Resultado } from '../api/http';
@@ -22,14 +22,24 @@ export function Catalogo() {
   const universidad: Universidad | undefined = esUniversidad(valor) ? valor : undefined;
   const [r, setR] = useState<Resultado<{ eventos: EventoApi[] }> | null>(null);
   const idFiltro = useId();
+  /**
+   * Número de la última petición. Un cambio de filtro o un "Reintentar" invalida las anteriores:
+   * su respuesta (éxito o error) se descarta para que las tarjetas coincidan con el filtro y la URL.
+   */
+  const ultimaPeticion = useRef(0);
 
   const cargar = useCallback(async () => {
+    const mia = ++ultimaPeticion.current;
     setR(null);
-    setR(await api.listarEventos(universidad));
+    const res = await api.listarEventos(universidad);
+    if (mia === ultimaPeticion.current) setR(res);
   }, [api, universidad]);
 
   useEffect(() => {
     void cargar();
+    return () => {
+      ultimaPeticion.current++;
+    };
   }, [cargar]);
 
   function elegir(nueva: string) {

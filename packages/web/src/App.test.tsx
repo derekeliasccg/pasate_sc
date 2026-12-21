@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { CuentaApi, EventoApi, MiReservaApi } from './api/tipos';
@@ -816,6 +816,52 @@ describe('Filtro del catálogo', () => {
 
     expect(await screen.findByRole('link', { name: EVENTO_UG.titulo })).toBeTruthy();
     expect(ubicacionActual()).toBe('/catalogo');
+  });
+
+  /** Respuesta controlada desde la prueba: se resuelve cuando la prueba llama a `responder`. */
+  function respuestaControlada() {
+    let responder!: (r: Response) => void;
+    const promesa = new Promise<Response>((resolve) => {
+      responder = resolve;
+    });
+    return { promesa, responder };
+  }
+
+  /** Deja que la web procese una respuesta tardía antes de comprobar que no cambió nada. */
+  const procesarPendientes = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+
+  it.each([
+    ['con éxito', () => respuestaJson(200, { eventos: [EVENTO_PUBLICO] })],
+    ['con error', () => respuestaJson(500, { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.', idSolicitud: 'id-500' })],
+  ])('R7.4 una respuesta tardía de un filtro anterior (%s) no reemplaza la del filtro vigente', async (_caso, tardia) => {
+    const usuario = userEvent.setup();
+    const espol = respuestaControlada();
+    const ug = respuestaControlada();
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/eventos': () => respuestaJson(200, { eventos: [EVENTO_PUBLICO, EVENTO_UG] }),
+      'GET /api/eventos?universidad=ESPOL': () => espol.promesa,
+      'GET /api/eventos?universidad=UG': () => ug.promesa,
+    });
+    renderizarApp('/catalogo', { fetch, token: 'tok' });
+    expect(await screen.findByRole('link', { name: EVENTO_UG.titulo })).toBeTruthy();
+    const filtro = screen.getByLabelText('Universidad anfitriona') as HTMLSelectElement;
+
+    await usuario.selectOptions(filtro, 'ESPOL');
+    await usuario.selectOptions(filtro, 'UG');
+    await waitFor(() => expect(fetch.llamadas.map((l) => l.url)).toContain('/api/eventos?universidad=UG'));
+
+    // La última elección (UG) responde primero; la de ESPOL llega después.
+    ug.responder(respuestaJson(200, { eventos: [EVENTO_UG] }));
+    expect(await screen.findByRole('link', { name: EVENTO_UG.titulo })).toBeTruthy();
+    espol.responder(tardia());
+    await procesarPendientes();
+
+    expect(filtro.value).toBe('UG');
+    expect(ubicacionActual()).toBe('/catalogo?universidad=UG');
+    expect(screen.getByRole('link', { name: EVENTO_UG.titulo })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: EVENTO_PUBLICO.titulo })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('R7.4 un valor desconocido en la URL se trata como Todas y no llega a la API', async () => {
