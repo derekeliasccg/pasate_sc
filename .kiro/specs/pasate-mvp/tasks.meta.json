@@ -76,6 +76,35 @@
         "executionId": "a0c318ec-a680-4588-bf5c-6ca10c86cde6",
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797863563320
+      },
+      {
+        "executionId": "28dc678d-7114-407d-886d-e0411c8e65c9",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797864043303
+      },
+      {
+        "executionId": "28dc678d-7114-407d-886d-e0411c8e65c9",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797871316712
+      }
+    ],
+    "1.7 Escribir una prueba HTTP mínima del recorrido": [
+      {
+        "executionId": "28dc678d-7114-407d-886d-e0411c8e65c9",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797871335800
+      },
+      {
+        "executionId": "28dc678d-7114-407d-886d-e0411c8e65c9",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797877922403
+      }
+    ],
+    "1. Recorrido mínimo: publicar un evento y reservarlo de extremo a extremo en local": [
+      {
+        "executionId": "28dc678d-7114-407d-886d-e0411c8e65c9",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797877922492
       }
     ]
   }

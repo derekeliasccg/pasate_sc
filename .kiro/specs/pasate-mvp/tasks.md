@@ -16,7 +16,7 @@ Reglas de ejecución:
 
 ### Fase 1: Recorrido mínimo con datos demo
 
-- [ ] 1. Recorrido mínimo: publicar un evento y reservarlo de extremo a extremo en local
+- [x] 1. Recorrido mínimo: publicar un evento y reservarlo de extremo a extremo en local
   - [x] 1.1 Inicializar el repositorio y el monorepo
     - Ejecutar `git init` dentro de la carpeta del proyecto y crear un `.gitignore` para `node_modules`, `dist`, `cdk.out` y `.env*` (excepto `.env.example`)
     - Crear el `package.json` raíz con workspaces `packages/core`, `packages/api`, `packages/web`, `infra` y `scripts`, más `tsconfig.base.json` y `vitest.workspace.ts`
@@ -46,13 +46,13 @@ Reglas de ejecución:
     - Crear las rutas `GET /salud`, `GET /yo`, `GET /eventos`, `GET /eventos/:id`, `POST /eventos` (solo organizador, con el club de la sesión) y `POST /eventos/:id/reservas` (clasificación interna o externa más la transacción)
     - Crear `packages/api/src/local.ts` (servidor Node en el puerto 3001) y `scripts/dev.ts`, que arranca la API y Vite
     - _Requirements: 1.2, 1.4, 1.5, 1.11, 6.1, 6.2, 8.1, 8.12, 16.10, 17.1, 17.6, 20.1, 20.5_
-  - [ ] 1.6 Implementar la web mínima
+  - [x] 1.6 Implementar la web mínima
     - Crear el proyecto Vite + React + React Router con un proxy `/api` al puerto 3001
     - Crear `auth/` con la interfaz `ClienteAuth` y su implementación local (cookie `Secure`, `SameSite=Strict`), y un cliente HTTP que interpreta `Respuesta_Error`
     - Crear las pantallas `/ingresar`, `/catalogo`, `/eventos/:id` (botón de reservar y confirmación con sede, instrucciones y enlace) y `/org/eventos/nuevo` (formulario en 3 secciones)
     - Crear una navegación básica por rol a partir de `GET /yo`
     - _Requirements: 1.3, 1.7, 1.8, 1.9, 6.18, 7.1, 7.2, 7.5, 10.3_
-  - [ ] 1.7 Escribir una prueba HTTP mínima del recorrido
+  - [x] 1.7 Escribir una prueba HTTP mínima del recorrido
     - Contra el servidor local: un organizador ESPOL publica un evento Publico_General, un estudiante UG lo reserva y recibe 201, y el contador externo sube a 1
     - _Requirements: 6.1, 8.12_
 
