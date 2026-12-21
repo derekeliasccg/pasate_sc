@@ -61,7 +61,7 @@ Reglas de ejecución:
 
 ### Fase 2: Permisos y reserva
 
-- [ ] 3. Reglas de elegibilidad, autorización y reserva completa
+- [x] 3. Reglas de elegibilidad, autorización y reserva completa
   - [x] 3.1 Implementar `elegibilidad.ts` en el core
     - Crear `clasificar`, `evaluarElegibilidad` con el reloj como parámetro, `ORDEN_MOTIVOS`, `ESTADO_HTTP_MOTIVO` y `TEXTO_MOTIVO`
     - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 8.10, 8.14_
@@ -90,20 +90,20 @@ Reglas de ejecución:
   - [x] 3.8 Escribir la prueba de propiedad de campos del cliente ignorados
     - **Property 1: Los valores enviados por el cliente no cambian las decisiones**
     - **Validates: Requirements 1.6, 3.6, 5.9, 6.1**
-  - [ ] 3.9 Implementar la visibilidad del enlace y el motivo en la web
+  - [x] 3.9 Implementar la visibilidad del enlace y el motivo en la web
     - Crear `visibilidad.ts` (`puedeVerEnlace`) y aplicarlo en la ficha
     - En la web: mostrar el texto del motivo junto al botón (texto e icono); mantener el botón visible para estudiantes; ocultarlo para organizadores; tras un rechazo, mostrar el motivo y refrescar la elegibilidad y los cupos
     - _Requirements: 7.7, 7.8, 7.9, 7.10, 10.4, 14.7_
   - [ ]* 3.10 Escribir la prueba de propiedad de visibilidad del enlace
     - **Property 7: El Enlace_Acceso solo se entrega a quien corresponde**
     - **Validates: Requirements 7.10**
-  - [ ] 3.11 Implementar Mis reservas
+  - [x] 3.11 Implementar Mis reservas
     - Crear `GET /yo/reservas` (GSI2 `USER#sub` + `BatchGetItem` de los eventos) y la pantalla `/mis-reservas` con sede, instrucciones, enlace y estado de asistencia
     - _Requirements: 10.1, 10.2_
   - [ ]* 3.12 Escribir la prueba de propiedad de Mis reservas
     - **Property 12: Mis reservas contiene solo las propias**
     - **Validates: Requirements 10.2**
-  - [ ] 3.13 Implementar el filtro del catálogo, la URL compartible y el retorno tras el login
+  - [x] 3.13 Implementar el filtro del catálogo, la URL compartible y el retorno tras el login
     - Crear `catalogo.ts` (`filtrarCatalogo`) y `destino.ts` (`sanitizarDestino`)
     - En la web: filtro por universidad; tarjetas con facilitador, fecha y modalidad; redirección `/ingresar?destino=` con regreso a la ficha
     - _Requirements: 7.3, 7.4, 7.11, 7.12, 7.13_

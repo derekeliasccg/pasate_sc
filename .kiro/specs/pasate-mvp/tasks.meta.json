@@ -219,6 +219,49 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797894001944
       }
+    ],
+    "3.9 Implementar la visibilidad del enlace y el motivo en la web": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797894030575
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797894467250
+      }
+    ],
+    "3.11 Implementar Mis reservas": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797894483268
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797894929512
+      }
+    ],
+    "3.13 Implementar el filtro del catálogo, la URL compartible y el retorno tras el login": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797894949826
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797895373046
+      }
+    ],
+    "3. Reglas de elegibilidad, autorización y reserva completa": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797895373141
+      }
     ]
   }
 }
