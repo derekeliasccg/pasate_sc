@@ -669,6 +669,97 @@ describe('Mis reservas', () => {
     expect(await screen.findByRole('link', { name: PRESENCIAL.titulo })).toBeTruthy();
   });
 
+  /**
+   * Ficha que acepta la reserva (201) y `GET /yo/reservas` que responde, en orden, cada lista de
+   * `listas` (la última se repite). Registra las esperas pedidas entre reconsultas.
+   */
+  function escenarioReservaReciente(listas: MiReservaApi[][]) {
+    let n = 0;
+    const esperas: number[] = [];
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/eventos': () => respuestaJson(200, { eventos: [EVENTO_PUBLICO] }),
+      [`GET /api/eventos/${EVENTO_PUBLICO.id}`]: () => respuestaJson(200, { evento: EVENTO_PUBLICO }),
+      [`POST /api/eventos/${EVENTO_PUBLICO.id}/reservas`]: () =>
+        respuestaJson(201, {
+          reserva: { eventoId: EVENTO_PUBLICO.id, tipo: 'EXTERNA', creadaEn: '2029-12-01T12:00:00.000Z' },
+          evento: {
+            id: EVENTO_PUBLICO.id,
+            titulo: EVENTO_PUBLICO.titulo,
+            inicio: EVENTO_PUBLICO.inicio,
+            fin: EVENTO_PUBLICO.fin,
+            modalidad: 'PRESENCIAL',
+            universidadAnfitriona: 'ESPOL',
+          },
+          sede: PRESENCIAL.sede,
+          instrucciones: PRESENCIAL.instrucciones,
+        }),
+      'GET /api/yo/reservas': () => respuestaJson(200, { reservas: listas[Math.min(n++, listas.length - 1)] }),
+    });
+    const esperar = async (ms: number) => {
+      esperas.push(ms);
+    };
+    const consultas = () => fetch.llamadas.filter((l) => l.url === '/api/yo/reservas').length;
+    return { fetch, esperas, esperar, consultas };
+  }
+
+  async function reservarYAbrirMisReservas(usuario: ReturnType<typeof userEvent.setup>) {
+    await usuario.click(await screen.findByRole('button', { name: 'Reservar' }));
+    await screen.findByRole('status', { name: '¡Reserva confirmada!' });
+    await usuario.click(within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Mis reservas' }));
+  }
+
+  it('R10.1 si la primera lista aún no trae la reserva recién creada, se reconsulta y se muestra sin estado vacío', async () => {
+    const usuario = userEvent.setup();
+    const e = escenarioReservaReciente([[], [PRESENCIAL]]);
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch: e.fetch, token: 'tok', esperar: e.esperar });
+
+    await reservarYAbrirMisReservas(usuario);
+
+    expect(await screen.findByRole('link', { name: PRESENCIAL.titulo })).toBeTruthy();
+    expect(screen.queryByText('Aún no tienes reservas.')).toBeNull();
+    expect(screen.queryByText(/puede tardar unos segundos/)).toBeNull();
+    expect(e.consultas()).toBe(2);
+    expect(e.esperas).toEqual([500]);
+  });
+
+  it('R10.1 si el desfase persiste tras 3 reconsultas, avisa con "Actualizar" en lugar del estado vacío', async () => {
+    const usuario = userEvent.setup();
+    const e = escenarioReservaReciente([[], [], [], [], [PRESENCIAL]]);
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch: e.fetch, token: 'tok', esperar: e.esperar });
+
+    await reservarYAbrirMisReservas(usuario);
+
+    expect(await screen.findByText('Tu reserva reciente puede tardar unos segundos en aparecer.')).toBeTruthy();
+    expect(screen.queryByText('Aún no tienes reservas.')).toBeNull();
+    expect(e.consultas()).toBe(4);
+    expect(e.esperas).toEqual([500, 1000, 2000]);
+
+    await usuario.click(screen.getByRole('button', { name: 'Actualizar' }));
+
+    expect(await screen.findByRole('link', { name: PRESENCIAL.titulo })).toBeTruthy();
+    expect(screen.queryByText(/puede tardar unos segundos/)).toBeNull();
+    expect(e.consultas()).toBe(5);
+  });
+
+  it('R10.1 cerrar sesión olvida las reservas recientes: al volver a ingresar, una lista vacía es definitiva', async () => {
+    const usuario = userEvent.setup();
+    const e = escenarioReservaReciente([[]]);
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch: e.fetch, token: 'tok', esperar: e.esperar });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Reservar' }));
+    await screen.findByRole('status', { name: '¡Reserva confirmada!' });
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await usuario.type(await screen.findByLabelText('Correo'), 'est1@ug.demo.test');
+    await usuario.type(screen.getByLabelText('Contraseña'), 'clave-de-prueba-1');
+    await usuario.click(screen.getByRole('button', { name: 'Ingresar' }));
+    await usuario.click(within(await screen.findByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Mis reservas' }));
+
+    expect(await screen.findByText('Aún no tienes reservas.')).toBeTruthy();
+    expect(e.consultas()).toBe(1);
+    expect(e.esperas).toEqual([]);
+  });
+
   it('R1.10 un Organizador que abre Mis reservas ve un aviso de acceso no permitido sin pedir reservas', async () => {
     const fetch = fetchConCuenta(ORGANIZADOR_ESPOL);
     renderizarApp('/mis-reservas', { fetch, token: 'tok' });

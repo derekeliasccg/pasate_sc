@@ -10,7 +10,11 @@ import type { ClienteAuth } from '../auth/tipos';
 export interface Servicios {
   auth: ClienteAuth;
   api: ClienteApi;
+  /** Espera entre reconsultas (p. ej. de Mis reservas). Por defecto `setTimeout`; las pruebas inyectan una inmediata. */
+  esperar?: (ms: number) => Promise<void>;
 }
+
+export const esperarConTemporizador = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export type EstadoSesion =
   | { tipo: 'cargando' }
@@ -23,6 +27,17 @@ interface ValorSesion {
   iniciarSesion(correo: string, contrasena: string): Promise<Resultado<void>>;
   cerrarSesion(): Promise<void>;
   recargar(): Promise<void>;
+  /**
+   * Reservas recién confirmadas (201) que Mis reservas aún debe ver: `GET /yo/reservas` lee un
+   * índice eventualmente consistente y puede tardar en incluirlas. Solo en memoria (sin
+   * localStorage ni sessionStorage); se vacía al cerrar sesión y ante un 401. Solo se puede
+   * iniciar sesión desde un estado anónimo, al que se llega por esas dos vías o al cargar la app.
+   */
+  reservasRecientes: {
+    recordar(eventoId: string): void;
+    pendientes(): string[];
+    olvidar(eventoIds: Iterable<string>): void;
+  };
 }
 
 const ContextoServicios = createContext<Servicios | null>(null);
@@ -52,6 +67,18 @@ export function ProveedorSesion({ servicios, children }: { servicios: Servicios;
   const [estado, setEstado] = useState<EstadoSesion>({ tipo: 'cargando' });
   // Evita que una respuesta tardía de /yo pise un estado más nuevo (por ejemplo, tras cerrar sesión).
   const version = useRef(0);
+  // Ref y no estado: leerlas o cambiarlas no necesita volver a renderizar.
+  const recientes = useRef(new Set<string>());
+  const reservasRecientes = useMemo<ValorSesion['reservasRecientes']>(
+    () => ({
+      recordar: (id) => void recientes.current.add(id),
+      pendientes: () => [...recientes.current],
+      olvidar: (ids) => {
+        for (const id of ids) recientes.current.delete(id);
+      },
+    }),
+    [],
+  );
 
   const cargarCuenta = useCallback(async () => {
     const mia = ++version.current;
@@ -77,6 +104,7 @@ export function ProveedorSesion({ servicios, children }: { servicios: Servicios;
     () =>
       api.alNoAutenticado(() => {
         version.current++;
+        recientes.current.clear();
         setEstado({ tipo: 'anonima' });
         void auth.cerrarSesion();
       }),
@@ -94,13 +122,14 @@ export function ProveedorSesion({ servicios, children }: { servicios: Servicios;
 
   const cerrarSesion = useCallback(async () => {
     version.current++;
+    recientes.current.clear();
     await auth.cerrarSesion();
     setEstado({ tipo: 'anonima' });
   }, [auth]);
 
   const valor = useMemo<ValorSesion>(
-    () => ({ estado, iniciarSesion, cerrarSesion, recargar: cargarCuenta }),
-    [estado, iniciarSesion, cerrarSesion, cargarCuenta],
+    () => ({ estado, iniciarSesion, cerrarSesion, recargar: cargarCuenta, reservasRecientes }),
+    [estado, iniciarSesion, cerrarSesion, cargarCuenta, reservasRecientes],
   );
 
   return (

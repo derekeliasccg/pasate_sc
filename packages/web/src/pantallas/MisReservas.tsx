@@ -2,25 +2,65 @@
 // solo las Reservas de la Sesion (Req. 10.2). Cada reserva muestra cómo llegar (Sede,
 // Instrucciones_Visitantes, Enlace_Acceso si la API lo envía) y el estado de Asistencia.
 // Fechas en Zona_Horaria_Guayaquil (Req. 15.4).
-import { useCallback, useEffect, useState } from 'react';
+//
+// `GET /yo/reservas` lee un índice eventualmente consistente: una reserva recién confirmada en la
+// ficha puede tardar en aparecer. Si falta alguna de las reservas recientes de la Sesion, se
+// reconsulta tras ESPERAS_RECONSULTA_MS y, si sigue faltando, se avisa con un botón "Actualizar"
+// en lugar de mostrar un estado vacío definitivo.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { Resultado } from '../api/http';
 import type { MiReservaApi } from '../api/tipos';
 import { AvisoError, Cargando } from '../componentes/Rutas';
 import { fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoSede } from '../formato';
-import { useServicios } from '../sesion/Sesion';
+import { esperarConTemporizador, useServicios, useSesion } from '../sesion/Sesion';
+
+/** Esperas antes de cada reconsulta cuando falta una reserva reciente (3 reconsultas como máximo). */
+export const ESPERAS_RECONSULTA_MS: readonly number[] = [500, 1000, 2000];
+
+type ResultadoReservas = Resultado<{ reservas: MiReservaApi[] }>;
+
+/** Reservas recientes que la respuesta aún no incluye. */
+function faltantes(r: ResultadoReservas, recientes: string[]): string[] {
+  if (!r.ok) return [];
+  const presentes = new Set(r.datos.reservas.map((x) => x.eventoId));
+  return recientes.filter((id) => !presentes.has(id));
+}
 
 export function MisReservas() {
-  const { api } = useServicios();
-  const [r, setR] = useState<Resultado<{ reservas: MiReservaApi[] }> | null>(null);
+  const { api, esperar = esperarConTemporizador } = useServicios();
+  const { reservasRecientes } = useSesion();
+  const [r, setR] = useState<ResultadoReservas | null>(null);
+  /** Alguna reserva reciente sigue sin aparecer tras las reconsultas. */
+  const [desfase, setDesfase] = useState(false);
+  /** Solo se aplica el resultado de la última carga (p. ej. si se pulsa "Actualizar" dos veces). */
+  const ultimaCarga = useRef(0);
 
   const cargar = useCallback(async () => {
+    const mia = ++ultimaCarga.current;
     setR(null);
-    setR(await api.listarMisReservas());
-  }, [api]);
+    setDesfase(false);
+    let res = await api.listarMisReservas();
+    for (const ms of ESPERAS_RECONSULTA_MS) {
+      if (faltantes(res, reservasRecientes.pendientes()).length === 0) break;
+      await esperar(ms);
+      if (mia !== ultimaCarga.current) return;
+      res = await api.listarMisReservas();
+    }
+    if (mia !== ultimaCarga.current) return;
+    if (res.ok) {
+      reservasRecientes.olvidar(res.datos.reservas.map((x) => x.eventoId));
+      setDesfase(faltantes(res, reservasRecientes.pendientes()).length > 0);
+    }
+    setR(res);
+  }, [api, esperar, reservasRecientes]);
 
   useEffect(() => {
     void cargar();
+    // Al salir de la pantalla se descarta cualquier reconsulta en curso.
+    return () => {
+      ultimaCarga.current++;
+    };
   }, [cargar]);
 
   return (
@@ -28,7 +68,15 @@ export function MisReservas() {
       <h1>Mis reservas</h1>
       {r === null && <Cargando texto="Cargando tus reservas…" />}
       {r && !r.ok && <AvisoError mensaje={r.error.mensaje} alReintentar={() => void cargar()} />}
-      {r?.ok && r.datos.reservas.length === 0 && (
+      {r?.ok && desfase && (
+        <div className="aviso" role="status">
+          <p>Tu reserva reciente puede tardar unos segundos en aparecer.</p>
+          <button type="button" onClick={() => void cargar()}>
+            Actualizar
+          </button>
+        </div>
+      )}
+      {r?.ok && !desfase && r.datos.reservas.length === 0 && (
         <div className="aviso">
           <p>Aún no tienes reservas.</p>
           <Link to="/catalogo">Explorar el catálogo</Link>

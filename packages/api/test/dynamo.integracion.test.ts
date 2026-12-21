@@ -266,9 +266,13 @@ describe('RepositorioDynamo contra DynamoDB Local', () => {
     const eventos = Array.from({ length: 101 }, () => nuevoEvento());
     await Promise.all(eventos.map((e) => repo.crearEvento(e)));
     const lotes: number[] = [];
+    const consistentes: (boolean | undefined)[] = [];
     const docContado = {
       send: (comando: unknown) => {
-        if (comando instanceof BatchGetCommand) lotes.push(comando.input.RequestItems?.[config.tabla]?.Keys?.length ?? 0);
+        if (comando instanceof BatchGetCommand) {
+          lotes.push(comando.input.RequestItems?.[config.tabla]?.Keys?.length ?? 0);
+          consistentes.push(comando.input.RequestItems?.[config.tabla]?.ConsistentRead);
+        }
         return doc.send(comando as BatchGetCommand);
       },
     } as unknown as DynamoDBDocumentClient;
@@ -277,6 +281,8 @@ describe('RepositorioDynamo contra DynamoDB Local', () => {
     const ids = [...eventos.map((e) => e.id), eventos[0]!.id, 'no-existe'];
     const leidos = await repoContado.obtenerEventos(ids);
     expect(lotes).toEqual([100, 2]);
+    // Lectura consistente: un evento recién reservado no se descarta de Mis reservas (revisión 3.11).
+    expect(consistentes).toEqual([true, true]);
     expect(leidos.map((e) => e.id).sort()).toEqual(eventos.map((e) => e.id).sort());
     expect(leidos.find((e) => e.id === eventos[5]!.id)).toEqual({ ...eventos[5], reservasInternas: 0, reservasExternas: 0 });
     expect(await repo.obtenerEventos([])).toEqual([]);

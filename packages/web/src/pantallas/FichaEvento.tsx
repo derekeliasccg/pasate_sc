@@ -17,7 +17,7 @@ import { CopiarEnlace } from '../componentes/CopiarEnlace';
 import { EtiquetaElegibilidad } from '../componentes/EtiquetaElegibilidad';
 import { AvisoError, Cargando } from '../componentes/Rutas';
 import { cuposVisibles, fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoPolitica, textoSede } from '../formato';
-import { useCuenta, useServicios } from '../sesion/Sesion';
+import { useCuenta, useServicios, useSesion } from '../sesion/Sesion';
 
 const esMotivo = (codigo: string): codigo is Motivo => (MOTIVOS as readonly string[]).includes(codigo);
 
@@ -38,6 +38,7 @@ export function FichaEvento() {
   const { id = '' } = useParams();
   const { api } = useServicios();
   const cuenta = useCuenta();
+  const { reservasRecientes } = useSesion();
   /** Última ficha válida recibida; se conserva aunque falle una recarga posterior. */
   const [ficha, setFicha] = useState<EventoApi | null>(null);
   /** Error de la carga inicial (sin ficha que mostrar). */
@@ -98,6 +99,8 @@ export function FichaEvento() {
     setReservando(false);
     if (res.ok) {
       setConfirmacion(res.datos);
+      // Mis reservas la buscará aunque el índice aún no la refleje (revisión 3.11).
+      reservasRecientes.recordar(res.datos.reserva.eventoId);
     } else {
       setErrorReserva(res.error);
     }

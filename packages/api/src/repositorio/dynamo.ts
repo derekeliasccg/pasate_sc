@@ -181,7 +181,11 @@ export class RepositorioDynamo implements Repositorio, RepositorioCredLocal {
           throw new Error(`BatchGetItem dejó ${pendientes.length} claves sin procesar tras ${MAX_INTENTOS_BATCH_GET} intentos.`);
         }
         if (intento > 1) await this.esperarReintentoLote(intento - 1);
-        const r = await this.doc.send(new BatchGetCommand({ RequestItems: { [this.tabla]: { Keys: pendientes } } }));
+        // Lectura consistente: el evento de una reserva recién creada no debe faltar en Mis reservas.
+        // GSI2 sigue siendo eventualmente consistente; la web reconsulta si falta una reserva reciente.
+        const r = await this.doc.send(
+          new BatchGetCommand({ RequestItems: { [this.tabla]: { Keys: pendientes, ConsistentRead: true } } }),
+        );
         for (const item of r.Responses?.[this.tabla] ?? []) eventos.push(itemAEvento(item as ItemEvento));
         pendientes = r.UnprocessedKeys?.[this.tabla]?.Keys ?? [];
       }

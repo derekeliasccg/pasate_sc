@@ -110,11 +110,16 @@ function SondaUbicacion() {
 /** Ruta actual del router de `renderizarApp`. */
 export const ubicacionActual = () => screen.getByTestId('ubicacion').textContent;
 
-export function renderizarApp(ruta: string, opciones: { fetch: FuncionFetch; token: string | null }) {
+/** `esperar` por defecto no duerme, para que las reconsultas no alarguen las pruebas. */
+export function renderizarApp(
+  ruta: string,
+  opciones: { fetch: FuncionFetch; token: string | null; esperar?: (ms: number) => Promise<void> },
+) {
   const auth = crearAuthEnMemoria(opciones.token);
   const api = crearClienteApi({ baseUrl: '/api', auth, fetch: opciones.fetch });
+  const esperar = opciones.esperar ?? (async () => {});
   return render(
-    <ProveedorSesion servicios={{ auth, api }}>
+    <ProveedorSesion servicios={{ auth, api, esperar }}>
       <MemoryRouter initialEntries={[ruta]}>
         <RutasApp />
         <SondaUbicacion />
