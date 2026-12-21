@@ -5,7 +5,11 @@
   "type": "module",
   "description": "Pasate_API: app Hono para AWS Lambda y para el servidor local",
   "exports": {
-    "./tabla": "./src/repositorio/tabla.ts"
+    "./tabla": "./src/repositorio/tabla.ts",
+    "./items": "./src/repositorio/items.ts",
+    "./config": "./src/repositorio/config.ts",
+    "./dynamo": "./src/repositorio/dynamo.ts",
+    "./hashLocal": "./src/identidad/hashLocal.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

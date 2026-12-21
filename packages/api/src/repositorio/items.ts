@@ -22,9 +22,13 @@ export const clave = {
   club: (id: string) => ({ PK: `CLUB#${id}`, SK: 'PERFIL' }),
   evento: (id: string) => ({ PK: `EVENT#${id}`, SK: 'META' }),
   reserva: (eventoId: string, sub: string) => ({ PK: `EVENT#${eventoId}`, SK: `RES#${sub}` }),
+  contadorRegistros: () => ({ PK: 'COUNTER#REGISTROS', SK: 'TOTAL' }),
+  /** Credencial de la Identidad_Local (solo en el Entorno_Local). El correo va en minúsculas. */
+  credLocal: (correo: string) => ({ PK: `LOCALAUTH#${correo.trim().toLowerCase()}`, SK: 'CRED' }),
 };
 
 export const GSI1PK_EVENTOS = 'EVENTOS';
+export const GSI1PK_CLUBES = 'CLUBES';
 
 export interface ItemCuenta {
   PK: string;
@@ -102,6 +106,71 @@ export interface ItemReserva {
   creadaEn: string;
   asistenciaEn?: string;
   esDemo: boolean;
+}
+
+/** Contador de Cuentas creadas por registro (Tope_Registros). */
+export interface ItemContador {
+  PK: string;
+  SK: string;
+  entidad: 'CONTADOR';
+  valor: number;
+}
+
+/** Usuario de la Identidad_Local: hash `scrypt` y sal en base64, nunca la contraseña. */
+export interface ItemCredLocal {
+  PK: string;
+  SK: string;
+  entidad: 'CRED_LOCAL';
+  sub: string;
+  hash: string;
+  sal: string;
+  esDemo: boolean;
+}
+
+export function cuentaAItem(r: RegistroCuenta): ItemCuenta {
+  return {
+    ...clave.cuenta(r.sub),
+    entidad: 'CUENTA',
+    sub: r.sub,
+    correo: r.correo,
+    nombre: r.nombre,
+    apellido: r.apellido,
+    universidad: r.universidad,
+    rol: r.rol,
+    ...(r.clubId !== undefined ? { clubId: r.clubId } : {}),
+    ...(r.carrera !== undefined ? { carrera: r.carrera } : {}),
+    ...(r.semestre !== undefined ? { semestre: r.semestre } : {}),
+    intereses: [...r.intereses],
+    ...(r.presentacion !== undefined ? { presentacion: r.presentacion } : {}),
+    esDemo: r.esDemo,
+    creadoPorRegistro: r.creadoPorRegistro,
+  };
+}
+
+/** El club se indexa en GSI1 `CLUBES` por `<universidad>#<nombre>` (lista y filtro por Universidad). */
+export function clubAItem(c: Club): ItemClub {
+  return {
+    ...clave.club(c.id),
+    GSI1PK: GSI1PK_CLUBES,
+    GSI1SK: `${c.universidad}#${c.nombre}`,
+    entidad: 'CLUB',
+    id: c.id,
+    nombre: c.nombre,
+    tipo: c.tipo,
+    universidad: c.universidad,
+    descripcion: c.descripcion,
+    enlaces: [...c.enlaces],
+    ...(c.correoContacto !== undefined ? { correoContacto: c.correoContacto } : {}),
+    esDemo: c.esDemo,
+  };
+}
+
+export function contadorRegistrosAItem(valor: number): ItemContador {
+  return { ...clave.contadorRegistros(), entidad: 'CONTADOR', valor };
+}
+
+export function credLocalAItem(correo: string, sub: string, hash: string, sal: string, esDemo: boolean): ItemCredLocal {
+  return { ...clave.credLocal(correo), entidad: 'CRED_LOCAL', sub, hash, sal, esDemo };
 }
 
 export function itemACuenta(item: ItemCuenta): RegistroCuenta {
