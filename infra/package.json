@@ -1,0 +1,7 @@
+{
+  "name": "@pasate/infra",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Infraestructura_AWS de Pásate con AWS CDK en TypeScript"
+}

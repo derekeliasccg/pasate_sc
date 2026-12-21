@@ -1,0 +1,10 @@
+{
+  "name": "@pasate/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Modulo_Reglas de Pásate: validación, elegibilidad, cupos y conteos, sin E/S",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

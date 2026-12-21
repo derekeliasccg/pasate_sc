@@ -1,0 +1,9 @@
+# DynamoDB Local para el Entorno_Local. Arranque: npm run local:db
+# Los datos viven en memoria; se recargan con npm run seed:local.
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:latest
+    container_name: pasate-dynamodb
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
+    ports:
+      - "8000:8000"

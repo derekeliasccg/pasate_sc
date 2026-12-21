@@ -1,0 +1,7 @@
+{
+  "name": "@pasate/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pasate_API: app Hono para AWS Lambda y para el servidor local"
+}

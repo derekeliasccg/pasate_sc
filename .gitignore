@@ -1,0 +1,18 @@
+# Dependencias
+node_modules/
+
+# Builds y artefactos
+dist/
+cdk.out/
+coverage/
+*.tsbuildinfo
+
+# Variables de entorno (solo se versiona el ejemplo)
+.env*
+!.env.example
+
+# Logs y sistema
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

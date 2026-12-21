@@ -1,0 +1,33 @@
+{
+  "name": "pasate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pásate: reservas de talleres entre universidades para Semana CIAP (MVP de demostración)",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/core",
+    "packages/api",
+    "packages/web",
+    "infra",
+    "scripts"
+  ],
+  "scripts": {
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "local:db": "docker compose up -d dynamodb",
+    "local:db:down": "docker compose down",
+    "dev": "tsx scripts/dev.ts",
+    "seed:local": "tsx scripts/seed.ts --destino local",
+    "reset:local": "tsx scripts/reset.ts --destino local"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

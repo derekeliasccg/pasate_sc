@@ -1,0 +1,7 @@
+{
+  "name": "@pasate/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Scripts de Pásate: seed, reset, dev, despliegue de la web y Prueba_Humo"
+}
