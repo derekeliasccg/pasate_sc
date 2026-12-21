@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { CuentaApi } from './api/tipos';
+import type { CuentaApi, EventoApi } from './api/tipos';
 import { crearFetchFalso, ESTUDIANTE_UG, EVENTO_PUBLICO, ORGANIZADOR_ESPOL, renderizarApp, respuestaJson } from './prueba/apoyo';
 
 async function menuPrincipal(): Promise<string[]> {
@@ -105,7 +105,7 @@ describe('Catálogo y ficha', () => {
     expect(within(tarjeta).getByText(/Ana Ficticia/)).toBeTruthy();
     // 15:00 UTC = 10:00 en Guayaquil (UTC-5).
     expect(within(tarjeta).getByText(/jue 10 ene 2030, 10:00 · Presencial/)).toBeTruthy();
-    expect(within(tarjeta).getByText(/Cupos para otras universidades/)).toBeTruthy();
+    expect(within(tarjeta).getByText(/Cupos para ti/).textContent).toBe('Cupos para ti: 5 (externos)');
   });
 
   it('R7.5 la ficha muestra facilitador, horario, sede, instrucciones, política, aforo y cupos de la bolsa', async () => {
@@ -120,8 +120,26 @@ describe('Catálogo y ficha', () => {
     expect(screen.getByText(EVENTO_PUBLICO.instrucciones)).toBeTruthy();
     expect(screen.getByText('Abierto a estudiantes de cualquier universidad.')).toBeTruthy();
     expect(screen.getByText('20')).toBeTruthy();
-    expect(screen.getByText('Cupos para otras universidades')).toBeTruthy();
+    const cupos = screen.getByText('Cupos para ti');
+    expect(cupos.nextElementSibling?.textContent).toBe('5 (externos)');
     expect(screen.queryByText(/Cupos para estudiantes de ESPOL/)).toBeNull();
+    expect(screen.queryByText(/Cupos para otras universidades/)).toBeNull();
+  });
+
+  it('R7.5 el Organizador ve los cupos disponibles de ambas bolsas', async () => {
+    const paraOrganizador = {
+      ...EVENTO_PUBLICO,
+      elegibilidad: { estado: 'NO_PUEDE_RESERVAR' as const, motivo: 'NO_ES_ESTUDIANTE' as const, texto: 'Solo los estudiantes pueden reservar.', disponibles: null },
+    };
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ORGANIZADOR_ESPOL),
+      [`GET /api/eventos/${EVENTO_PUBLICO.id}`]: () => respuestaJson(200, { evento: paraOrganizador }),
+    });
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch, token: 'tok' });
+
+    expect((await screen.findByText('Cupos para estudiantes de ESPOL')).nextElementSibling?.textContent).toBe('15');
+    expect(screen.getByText('Cupos para otras universidades').nextElementSibling?.textContent).toBe('5');
+    expect(screen.queryByText('Cupos para ti')).toBeNull();
   });
 
   it('R10.3 al reservar se muestra la confirmación con sede e instrucciones en la misma pantalla', async () => {
@@ -157,7 +175,11 @@ describe('Catálogo y ficha', () => {
 
   it('R10.3 si la recarga tras reservar falla, la confirmación sigue visible y se puede reintentar solo la lectura', async () => {
     const usuario = userEvent.setup();
-    const actualizado = { ...EVENTO_PUBLICO, disponibles: { internos: 15, externos: 4 } };
+    const actualizado: EventoApi = {
+      ...EVENTO_PUBLICO,
+      disponibles: { internos: 15, externos: 4 },
+      elegibilidad: { estado: 'YA_RESERVADO', texto: 'Ya tienes una reserva en este evento.', tipo: 'EXTERNA', disponibles: 4 },
+    };
     const lecturas = [
       () => respuestaJson(200, { evento: EVENTO_PUBLICO }),
       () => respuestaJson(500, { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.', idSolicitud: 'id-500' }),
@@ -198,6 +220,7 @@ describe('Catálogo y ficha', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(screen.getByRole('status', { name: '¡Reserva confirmada!' })).toBeTruthy();
     expect(screen.getByText('4')).toBeTruthy();
+    expect(screen.getByText('Ya reservaste')).toBeTruthy();
     expect(fetch.llamadas.filter((l) => l.metodo === 'POST')).toHaveLength(1);
     expect(fetch.llamadas.filter((l) => l.metodo === 'GET' && l.url === `/api/eventos/${EVENTO_PUBLICO.id}`)).toHaveLength(3);
   });
@@ -245,6 +268,162 @@ describe('Catálogo y ficha', () => {
 
     expect(await screen.findByRole('heading', { name: /Taller de robótica básica/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
+  });
+});
+
+describe('Estado_Elegibilidad y motivo de restricción', () => {
+  const TEXTO_SOLO_PROPIA = 'Solo para estudiantes de ESPOL.';
+  const SOLO_PROPIA: EventoApi = {
+    ...EVENTO_PUBLICO,
+    politica: 'SOLO_PROPIA',
+    cupoExterno: 0,
+    cupoInterno: 20,
+    disponibles: { internos: 20, externos: 0 },
+    elegibilidad: { estado: 'NO_PUEDE_RESERVAR', motivo: 'SOLO_UNIVERSIDAD_ANFITRIONA', texto: TEXTO_SOLO_PROPIA, tipo: 'EXTERNA', disponibles: 0 },
+  };
+
+  /** Etiqueta de elegibilidad que contiene el texto indicado. */
+  const etiquetaCon = (texto: string | RegExp, contenedor: HTMLElement = document.body) =>
+    within(contenedor).getByText(texto).closest('.elegibilidad') as HTMLElement;
+
+  it('R7.7 la ficha muestra el texto del motivo junto al botón y asociado con aria-describedby', async () => {
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      [`GET /api/eventos/${SOLO_PROPIA.id}`]: () => respuestaJson(200, { evento: SOLO_PROPIA }),
+    });
+    renderizarApp(`/eventos/${SOLO_PROPIA.id}`, { fetch, token: 'tok' });
+
+    const boton = await screen.findByRole('button', { name: 'Reservar' });
+    const descripcion = document.getElementById(boton.getAttribute('aria-describedby') ?? '');
+    expect(descripcion?.textContent).toBe(`No puedes reservar. ${TEXTO_SOLO_PROPIA}`);
+    expect(descripcion?.parentElement).toBe(boton.parentElement);
+  });
+
+  it('R7.8 con NO_PUEDE_RESERVAR el botón sigue visible y habilitado, y el clic llega a la API', async () => {
+    const usuario = userEvent.setup();
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      [`GET /api/eventos/${SOLO_PROPIA.id}`]: () => respuestaJson(200, { evento: SOLO_PROPIA }),
+      [`POST /api/eventos/${SOLO_PROPIA.id}/reservas`]: () =>
+        respuestaJson(403, { codigo: 'SOLO_UNIVERSIDAD_ANFITRIONA', mensaje: TEXTO_SOLO_PROPIA, idSolicitud: 'id-403' }),
+    });
+    renderizarApp(`/eventos/${SOLO_PROPIA.id}`, { fetch, token: 'tok' });
+
+    const boton = await screen.findByRole('button', { name: 'Reservar' });
+    expect((boton as HTMLButtonElement).disabled).toBe(false);
+    await usuario.click(boton);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(TEXTO_SOLO_PROPIA);
+    expect(fetch.llamadas.filter((l) => l.metodo === 'POST' && l.url === `/api/eventos/${SOLO_PROPIA.id}/reservas`)).toHaveLength(1);
+  });
+
+  it('R7.9 el Organizador ve el catálogo y la ficha sin botón de reservar', async () => {
+    const paraOrganizador: EventoApi = {
+      ...EVENTO_PUBLICO,
+      elegibilidad: { estado: 'NO_PUEDE_RESERVAR', motivo: 'NO_ES_ESTUDIANTE', texto: 'Solo los estudiantes pueden reservar.', disponibles: null },
+    };
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ORGANIZADOR_ESPOL),
+      'GET /api/eventos': () => respuestaJson(200, { eventos: [paraOrganizador] }),
+      [`GET /api/eventos/${paraOrganizador.id}`]: () => respuestaJson(200, { evento: paraOrganizador }),
+    });
+    const vista = renderizarApp('/catalogo', { fetch, token: 'tok' });
+    expect(await screen.findByRole('link', { name: paraOrganizador.titulo })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
+    vista.unmount();
+
+    renderizarApp(`/eventos/${paraOrganizador.id}`, { fetch, token: 'tok' });
+    expect(await screen.findByRole('heading', { level: 1, name: /Taller de robótica básica/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reservar' })).toBeNull();
+  });
+
+  it('R10.4 tras un 403 se muestra el motivo y se relee la ficha con la elegibilidad y los cupos actuales', async () => {
+    const usuario = userEvent.setup();
+    const TEXTO_NO_INVITADA = 'Este evento admite estudiantes de ESPOL y UCSG.';
+    // La ficha mostrada está desactualizada (dice que puede reservar); la API decide con datos actuales.
+    const antes: EventoApi = { ...EVENTO_PUBLICO, politica: 'INVITADAS', invitadas: ['UCSG'] };
+    const despues: EventoApi = {
+      ...antes,
+      disponibles: { internos: 15, externos: 2 },
+      elegibilidad: { estado: 'NO_PUEDE_RESERVAR', motivo: 'UNIVERSIDAD_NO_INVITADA', texto: TEXTO_NO_INVITADA, tipo: 'EXTERNA', disponibles: 2 },
+    };
+    const lecturas = [antes, despues];
+    let n = 0;
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      [`GET /api/eventos/${antes.id}`]: () => respuestaJson(200, { evento: lecturas[Math.min(n++, 1)] }),
+      [`POST /api/eventos/${antes.id}/reservas`]: () =>
+        respuestaJson(403, { codigo: 'UNIVERSIDAD_NO_INVITADA', mensaje: TEXTO_NO_INVITADA, idSolicitud: 'id-403' }),
+    });
+    renderizarApp(`/eventos/${antes.id}`, { fetch, token: 'tok' });
+
+    expect(await screen.findByText('Puedes reservar')).toBeTruthy();
+    expect(screen.getByText('Cupos para ti').nextElementSibling?.textContent).toBe('5 (externos)');
+    await usuario.click(screen.getByRole('button', { name: 'Reservar' }));
+
+    const aviso = await screen.findByRole('alert');
+    expect(aviso.textContent).toBe(TEXTO_NO_INVITADA);
+    await waitFor(() => expect(screen.getByText('Cupos para ti').nextElementSibling?.textContent).toBe('2 (externos)'));
+    expect(screen.queryByText('Puedes reservar')).toBeNull();
+    expect(etiquetaCon('No puedes reservar.').textContent).toBe(`No puedes reservar. ${TEXTO_NO_INVITADA}`);
+    // El botón sigue visible (Req. 7.8) y queda descrito por la etiqueta y el aviso del rechazo.
+    const boton = screen.getByRole('button', { name: 'Reservar' });
+    const ids = (boton.getAttribute('aria-describedby') ?? '').split(' ');
+    expect(ids).toContain(aviso.id);
+    expect(fetch.llamadas.filter((l) => l.metodo === 'GET' && l.url === `/api/eventos/${antes.id}`)).toHaveLength(2);
+  });
+
+  it('R14.7 la etiqueta de elegibilidad tiene texto además del icono, en la tarjeta y en la ficha', async () => {
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/eventos': () => respuestaJson(200, { eventos: [SOLO_PROPIA] }),
+      [`GET /api/eventos/${SOLO_PROPIA.id}`]: () => respuestaJson(200, { evento: SOLO_PROPIA }),
+    });
+    const vista = renderizarApp('/catalogo', { fetch, token: 'tok' });
+    const tarjeta = (await screen.findByRole('link', { name: SOLO_PROPIA.titulo })).closest('li') as HTMLElement;
+    const enTarjeta = etiquetaCon('No puedes reservar.', tarjeta);
+    expect(enTarjeta.textContent).toBe(`No puedes reservar. ${TEXTO_SOLO_PROPIA}`);
+    expect(enTarjeta.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    vista.unmount();
+
+    renderizarApp(`/eventos/${SOLO_PROPIA.id}`, { fetch, token: 'tok' });
+    await screen.findByRole('heading', { level: 1, name: /Taller de robótica básica/ });
+    const enFicha = etiquetaCon('No puedes reservar.');
+    expect(enFicha.textContent).toBe(`No puedes reservar. ${TEXTO_SOLO_PROPIA}`);
+    expect(enFicha.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('R14.7 YA_RESERVADO muestra "Ya reservaste", deshabilita el botón y muestra el enlace que envía la API', async () => {
+    const reservado: EventoApi = {
+      ...EVENTO_PUBLICO,
+      modalidad: 'HIBRIDA',
+      enlaceAcceso: 'https://example.com/sala-demo',
+      elegibilidad: { estado: 'YA_RESERVADO', texto: 'Ya tienes una reserva en este evento.', tipo: 'EXTERNA', disponibles: 4 },
+    };
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      [`GET /api/eventos/${reservado.id}`]: () => respuestaJson(200, { evento: reservado }),
+    });
+    renderizarApp(`/eventos/${reservado.id}`, { fetch, token: 'tok' });
+
+    await screen.findByText('Ya reservaste');
+    const etiqueta = etiquetaCon('Ya reservaste');
+    expect(etiqueta.textContent).toBe('Ya reservaste');
+    expect(etiqueta.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect((screen.getByRole('button', { name: 'Reservar' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('link', { name: 'https://example.com/sala-demo' })).toBeTruthy();
+  });
+
+  it('R7.10 la ficha no muestra enlace de acceso si la API no lo envía', async () => {
+    const virtual = { ...EVENTO_PUBLICO, modalidad: 'VIRTUAL' as const, sede: undefined };
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      [`GET /api/eventos/${virtual.id}`]: () => respuestaJson(200, { evento: virtual }),
+    });
+    renderizarApp(`/eventos/${virtual.id}`, { fetch, token: 'tok' });
+
+    await screen.findByRole('heading', { level: 1, name: /Taller de robótica básica/ });
+    expect(screen.queryByText('Enlace de acceso')).toBeNull();
   });
 });
 

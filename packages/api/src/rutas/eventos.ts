@@ -7,6 +7,7 @@ import {
   ErrorPasate,
   ESTADO_HTTP_MOTIVO,
   evaluarElegibilidad,
+  puedeVerEnlace,
   TEXTO_MOTIVO,
   validarEventoNuevo,
   type Club,
@@ -46,9 +47,6 @@ async function tieneReserva(repo: Repositorio, cuenta: RegistroCuenta, eventoId:
   return (await repo.obtenerReserva(eventoId, cuenta.sub)) !== null;
 }
 
-/** El Organizador_Anfitrion ve el Enlace_Acceso. La regla completa (con Reserva) es la tarea 3.9. */
-const esOrganizadorAnfitrion = (c: RegistroCuenta, e: Evento) => c.rol === 'ORGANIZADOR' && c.clubId === e.clubId;
-
 /**
  * Resolutor de clubes con caché por solicitud: cada `clubId` se lee una sola vez del repositorio,
  * aunque varios eventos lo compartan o se pida en paralelo (se guarda la promesa, no el valor).
@@ -68,7 +66,8 @@ function crearResolutorClubes(repo: Repositorio) {
 export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
   const esperarReintento = deps.esperarReintento ?? esperarReintentoAleatorio;
 
-  // Catálogo con la elegibilidad de la Sesion en cada evento (Req. 7.3, 7.6).
+  // Catálogo con la elegibilidad de la Sesion en cada evento (Req. 7.3, 7.6). El Enlace_Acceso
+  // solo va en los eventos que la Sesion reservó o que son de su club (Req. 7.10).
   app.get('/eventos', async (c) => {
     const cuenta = c.var.cuenta;
     const [eventos, reservados] = await Promise.all([
@@ -79,17 +78,19 @@ export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
     const club = crearResolutorClubes(deps.repo);
     const clubes = await Promise.all(eventos.map((e) => club(e.clubId)));
     return c.json({
-      eventos: eventos.map((e, i) =>
-        eventoJson(e, {
-          conEnlace: false,
+      eventos: eventos.map((e, i) => {
+        const reservado = conReserva.has(e.id);
+        return eventoJson(e, {
+          conEnlace: puedeVerEnlace(cuenta, e, reservado),
           club: clubes[i] ?? null,
-          elegibilidad: elegibilidadDe(cuenta, e, conReserva.has(e.id), c.var.ahora),
-        }),
-      ),
+          elegibilidad: elegibilidadDe(cuenta, e, reservado, c.var.ahora),
+        });
+      }),
     });
   });
 
-  // Ficha_Evento con la elegibilidad de la Sesion (Req. 7.5, 7.6).
+  // Ficha_Evento con la elegibilidad de la Sesion (Req. 7.5, 7.6) y el Enlace_Acceso solo para
+  // quien tiene Reserva o es Organizador_Anfitrion (Req. 7.10).
   app.get('/eventos/:id', async (c) => {
     const cuenta = c.var.cuenta;
     const evento = await deps.repo.obtenerEvento(c.req.param('id'));
@@ -100,7 +101,7 @@ export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
     ]);
     return c.json({
       evento: eventoJson(evento, {
-        conEnlace: esOrganizadorAnfitrion(cuenta, evento),
+        conEnlace: puedeVerEnlace(cuenta, evento, yaReservado),
         club,
         elegibilidad: elegibilidadDe(cuenta, evento, yaReservado, c.var.ahora),
       }),
@@ -123,7 +124,7 @@ export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
     return c.json(
       {
         evento: eventoJson(creado, {
-          conEnlace: true,
+          conEnlace: puedeVerEnlace(cuenta, creado, false),
           club,
           elegibilidad: elegibilidadDe(cuenta, creado, false, c.var.ahora),
         }),

@@ -1,16 +1,16 @@
-// /catalogo: lista de `GET /eventos` (Req. 7.2). El filtro por universidad y la elegibilidad
-// por tarjeta llegan en las tareas 3.13 y 3.4.
+// /catalogo: lista de `GET /eventos` (Req. 7.2) con el Estado_Elegibilidad de la Sesion en cada
+// tarjeta, con texto e icono (Req. 7.3, 14.7). El filtro por universidad llega en la tarea 3.13.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { Resultado } from '../api/http';
 import type { EventoApi } from '../api/tipos';
+import { EtiquetaElegibilidad } from '../componentes/EtiquetaElegibilidad';
 import { AvisoError, Cargando } from '../componentes/Rutas';
-import { bolsasVisibles, fechaHora, nombreClub, TEXTO_MODALIDAD } from '../formato';
-import { useCuenta, useServicios } from '../sesion/Sesion';
+import { cuposVisibles, fechaHora, nombreClub, TEXTO_MODALIDAD } from '../formato';
+import { useServicios } from '../sesion/Sesion';
 
 export function Catalogo() {
   const { api } = useServicios();
-  const cuenta = useCuenta();
   const [r, setR] = useState<Resultado<{ eventos: EventoApi[] }> | null>(null);
 
   const cargar = useCallback(async () => {
@@ -43,11 +43,13 @@ export function Catalogo() {
               <p>
                 {fechaHora(e.inicio)} · {TEXTO_MODALIDAD[e.modalidad]}
               </p>
-              {bolsasVisibles(cuenta, e).map((b) => (
+              {cuposVisibles(e).map((b) => (
                 <p key={b.etiqueta}>
                   {b.etiqueta}: <strong>{b.disponibles}</strong>
+                  {b.detalle && ` ${b.detalle}`}
                 </p>
               ))}
+              <EtiquetaElegibilidad elegibilidad={e.elegibilidad} />
             </li>
           ))}
         </ul>

@@ -353,6 +353,88 @@ describe('Catálogo y ficha', () => {
   });
 });
 
+describe('Visibilidad del Enlace_Acceso', () => {
+  const ENLACE = 'https://reunion.demo.test/sala-privada';
+  const eventoVirtual = () => evento({ modalidad: 'VIRTUAL', sede: undefined, enlaceAcceso: ENLACE });
+
+  /** Enlace_Acceso que recibe la Sesion en la ficha y en el catálogo para un evento. */
+  async function enlacesDe(token: string, eventoId: string) {
+    const ficha = await app.request(`/eventos/${eventoId}`, conToken(token));
+    expect(ficha.status).toBe(200);
+    const catalogo = await app.request('/eventos', conToken(token));
+    expect(catalogo.status).toBe(200);
+    const enCatalogo = ((await catalogo.json()) as { eventos: Record<string, unknown>[] }).eventos.find((x) => x.id === eventoId);
+    return {
+      ficha: ((await ficha.json()) as { evento: Record<string, unknown> }).evento.enlaceAcceso,
+      catalogo: enCatalogo?.enlaceAcceso,
+    };
+  }
+
+  it('R7.10 un estudiante sin Reserva no recibe el enlace en la ficha ni en el catálogo', async () => {
+    const e = eventoVirtual();
+    await repo.crearEvento(e);
+    const token = await login(personas.estUg);
+
+    const ficha = await app.request(`/eventos/${e.id}`, conToken(token));
+    expect(((await ficha.json()) as { evento: Record<string, unknown> }).evento).not.toHaveProperty('enlaceAcceso');
+    const catalogo = await app.request('/eventos', conToken(token));
+    const [enCatalogo] = ((await catalogo.json()) as { eventos: Record<string, unknown>[] }).eventos;
+    expect(enCatalogo).not.toHaveProperty('enlaceAcceso');
+  });
+
+  it('R7.10 R8.12 tras reservar, el estudiante recibe el enlace en el 201, la ficha y el catálogo', async () => {
+    const e = eventoVirtual();
+    const otro = eventoVirtual();
+    await repo.crearEvento(e);
+    await repo.crearEvento(otro);
+    const token = await login(personas.estUg);
+
+    const r = await reservarComo(token, e.id);
+    expect(r.estado).toBe(201);
+    expect(r.cuerpo.enlaceAcceso).toBe(ENLACE);
+    expect(await enlacesDe(token, e.id)).toMatchObject({ ficha: ENLACE, catalogo: ENLACE });
+    // El evento no reservado sigue sin enlace.
+    expect(await enlacesDe(token, otro.id)).toMatchObject({ ficha: undefined, catalogo: undefined });
+  });
+
+  it('R7.10 el Organizador_Anfitrion recibe el enlace en la ficha y en el catálogo', async () => {
+    const e = eventoVirtual();
+    await repo.crearEvento(e);
+    expect(await enlacesDe(await login(personas.orgEspol), e.id)).toMatchObject({ ficha: ENLACE, catalogo: ENLACE });
+  });
+
+  it('R7.10 un organizador de otro club no recibe el enlace', async () => {
+    const e = eventoVirtual();
+    await repo.crearEvento(e);
+    const token = await login(personas.orgUg);
+
+    const ficha = await app.request(`/eventos/${e.id}`, conToken(token));
+    expect(((await ficha.json()) as { evento: Record<string, unknown> }).evento).not.toHaveProperty('enlaceAcceso');
+    const catalogo = await app.request('/eventos', conToken(token));
+    const [enCatalogo] = ((await catalogo.json()) as { eventos: Record<string, unknown>[] }).eventos;
+    expect(enCatalogo).not.toHaveProperty('enlaceAcceso');
+  });
+
+  it('R7.10 R1.6 declarar el club anfitrión o un sub ajeno en la solicitud no entrega el enlace', async () => {
+    const e = eventoVirtual();
+    await repo.crearEvento(e);
+    // El estudiante ESPOL reserva; el estudiante UG intenta hacerse pasar por él y por el organizador.
+    expect((await reservarComo(await login(personas.estEspol), e.id)).estado).toBe(201);
+    const token = await login(personas.estUg);
+    const consulta = new URLSearchParams({ sub: personas.estEspol.cuenta.sub, rol: 'ORGANIZADOR', clubId: clubEspol.id });
+    const res = await app.request(`/eventos/${e.id}?${consulta.toString()}`, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        'x-sub': personas.estEspol.cuenta.sub,
+        'x-rol': 'ORGANIZADOR',
+        'x-club-id': clubEspol.id,
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { evento: Record<string, unknown> }).evento).not.toHaveProperty('enlaceAcceso');
+  });
+});
+
 describe('Reservas', () => {
   it('R8.1 clasifica como interna la reserva de la universidad anfitriona y como externa la de otra', async () => {
     const e = evento();

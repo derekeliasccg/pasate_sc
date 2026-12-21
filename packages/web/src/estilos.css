@@ -200,7 +200,48 @@ button:disabled {
 }
 
 .acciones {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
   margin: 16px 0;
+}
+
+.acciones .aviso {
+  margin: 0;
+}
+
+/* Estado_Elegibilidad: texto e icono; el color solo refuerza (Req. 7.7, 14.7). */
+.elegibilidad {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  background: var(--fondo-suave);
+  overflow-wrap: anywhere;
+}
+
+.acciones .elegibilidad {
+  margin: 0;
+}
+
+.elegibilidad-icono {
+  flex: none;
+  margin-top: 2px;
+}
+
+.elegibilidad-puede {
+  color: var(--exito);
+}
+
+.elegibilidad-reservado {
+  color: var(--primario);
+}
+
+.elegibilidad-no {
+  color: var(--error);
 }
 
 /* Avisos */

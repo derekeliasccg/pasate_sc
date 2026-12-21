@@ -1,12 +1,16 @@
 // /eventos/:id: Ficha_Evento (Req. 7.5) con reserva y confirmación en la misma pantalla (Req. 10.3).
-// El botón de reservar se muestra solo a Estudiantes (Req. 7.9). El texto del motivo junto al
-// botón y el refresco tras un rechazo llegan en la tarea 3.9.
-import { Fragment, useCallback, useEffect, useState } from 'react';
+// - El Estado_Elegibilidad se muestra con texto e icono junto al botón (Req. 7.7, 14.7).
+// - El botón se muestra a todo Estudiante, también con NO_PUEDE_RESERVAR, para que la API decida
+//   (Req. 7.8); a un Organizador no se le muestra (Req. 7.9).
+// - Tras un rechazo se muestra el motivo y se relee la ficha: elegibilidad y cupos (Req. 10.4).
+// - El Enlace_Acceso aparece solo si la API lo envía (Req. 7.10).
+import { Fragment, useCallback, useEffect, useId, useState } from 'react';
 import { useParams } from 'react-router';
 import type { ErrorCliente } from '../api/http';
 import type { EventoApi, ReservaCreadaApi, SedeApi } from '../api/tipos';
+import { EtiquetaElegibilidad } from '../componentes/EtiquetaElegibilidad';
 import { AvisoError, Cargando } from '../componentes/Rutas';
-import { bolsasVisibles, fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoPolitica } from '../formato';
+import { cuposVisibles, fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoPolitica } from '../formato';
 import { useCuenta, useServicios } from '../sesion/Sesion';
 
 const textoSede = (s: SedeApi) => [s.campus, s.lugar].filter((t) => t !== '').join(' · ');
@@ -24,6 +28,8 @@ export function FichaEvento() {
   const [reservando, setReservando] = useState(false);
   const [confirmacion, setConfirmacion] = useState<ReservaCreadaApi | null>(null);
   const [errorReserva, setErrorReserva] = useState<ErrorCliente | null>(null);
+  const idElegibilidad = useId();
+  const idErrorReserva = useId();
 
   const cargar = useCallback(async () => {
     setErrorCarga(null);
@@ -32,7 +38,8 @@ export function FichaEvento() {
     else setErrorCarga(res.error);
   }, [api, id]);
 
-  // Relee solo la ficha (cupos). Si falla, la ficha y la confirmación siguen visibles.
+  // Relee solo la ficha (elegibilidad y cupos). Si falla, la ficha, la confirmación y el motivo
+  // del rechazo siguen visibles.
   const actualizar = useCallback(async () => {
     const res = await api.obtenerEvento(id);
     if (res.ok) {
@@ -58,10 +65,11 @@ export function FichaEvento() {
     setReservando(false);
     if (res.ok) {
       setConfirmacion(res.datos);
-      void actualizar(); // cupos actualizados
     } else {
       setErrorReserva(res.error);
     }
+    // Tras reservar o tras un rechazo, la ficha refleja la elegibilidad y los cupos actuales (Req. 10.4).
+    void actualizar();
   }
 
   if (ficha === null) {
@@ -124,10 +132,13 @@ export function FichaEvento() {
         )}
         <dt>Aforo</dt>
         <dd>{e.aforo}</dd>
-        {bolsasVisibles(cuenta, e).map((b) => (
+        {cuposVisibles(e).map((b) => (
           <Fragment key={b.etiqueta}>
             <dt>{b.etiqueta}</dt>
-            <dd>{b.disponibles}</dd>
+            <dd>
+              <strong>{b.disponibles}</strong>
+              {b.detalle && ` ${b.detalle}`}
+            </dd>
           </Fragment>
         ))}
       </dl>
@@ -139,19 +150,24 @@ export function FichaEvento() {
         />
       )}
 
-      {cuenta.rol === 'ESTUDIANTE' && !confirmacion && (
-        <div className="acciones">
-          <button type="button" onClick={() => void reservar()} disabled={reservando}>
+      <div className="acciones">
+        <EtiquetaElegibilidad elegibilidad={e.elegibilidad} id={idElegibilidad} />
+        {cuenta.rol === 'ESTUDIANTE' && !confirmacion && (
+          <button
+            type="button"
+            onClick={() => void reservar()}
+            disabled={reservando || e.elegibilidad.estado === 'YA_RESERVADO'}
+            aria-describedby={errorReserva ? `${idElegibilidad} ${idErrorReserva}` : idElegibilidad}
+          >
             {reservando ? 'Reservando…' : 'Reservar'}
           </button>
-        </div>
-      )}
-
-      {errorReserva && (
-        <p className="aviso aviso-error" role="alert">
-          {errorReserva.mensaje}
-        </p>
-      )}
+        )}
+        {errorReserva && (
+          <p id={idErrorReserva} className="aviso aviso-error" role="alert">
+            {errorReserva.mensaje}
+          </p>
+        )}
+      </div>
 
       {confirmacion && (
         <section className="aviso aviso-exito" role="status" aria-labelledby="titulo-confirmacion">

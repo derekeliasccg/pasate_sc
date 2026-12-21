@@ -1,7 +1,7 @@
 // Textos de presentación. Las fechas se muestran siempre en Zona_Horaria_Guayaquil con las
 // funciones de `@pasate/core` (Req. 15.4).
 import { formatearFechaHora, partesLocales, type Modalidad, type Politica, type Universidad } from '@pasate/core';
-import type { CuentaApi, EventoApi } from './api/tipos';
+import type { EventoApi } from './api/tipos';
 
 export const TEXTO_MODALIDAD: Readonly<Record<Modalidad, string>> = {
   PRESENCIAL: 'Presencial',
@@ -50,16 +50,22 @@ export function fechaYHoras(inicioIso: string, finIso: string): string {
 export interface BolsaVisible {
   etiqueta: string;
   disponibles: number;
+  /** Aclaración de la bolsa, p. ej. `(externos)`. */
+  detalle?: string;
 }
 
 /**
- * Cupos disponibles que se muestran a la Sesion: a un Estudiante, solo su bolsa (interna si es de la
- * Universidad_Anfitriona, externa si no); al Organizador, ambas. Es solo presentación: la decisión
- * de reservar la toma la API, que ya envía `elegibilidad`; la tarea 3.9 la muestra junto al botón.
+ * Cupos disponibles que se muestran a la Sesion (Req. 7.5). A un Estudiante, solo su bolsa, tal como
+ * la calcula la API en `elegibilidad` (`tipo` y `disponibles`). Al Organizador, que no tiene bolsa
+ * (`disponibles: null`), ambas bolsas del evento.
  */
-export function bolsasVisibles(cuenta: CuentaApi, e: EventoApi): BolsaVisible[] {
-  const interna = { etiqueta: `Cupos para estudiantes de ${e.universidadAnfitriona}`, disponibles: e.disponibles.internos };
-  const externa = { etiqueta: 'Cupos para otras universidades', disponibles: e.disponibles.externos };
-  if (cuenta.rol === 'ESTUDIANTE') return [cuenta.universidad === e.universidadAnfitriona ? interna : externa];
-  return [interna, externa];
+export function cuposVisibles(e: EventoApi): BolsaVisible[] {
+  const { tipo, disponibles } = e.elegibilidad;
+  if (tipo !== undefined && disponibles !== null) {
+    return [{ etiqueta: 'Cupos para ti', disponibles, detalle: tipo === 'INTERNA' ? '(internos)' : '(externos)' }];
+  }
+  return [
+    { etiqueta: `Cupos para estudiantes de ${e.universidadAnfitriona}`, disponibles: e.disponibles.internos },
+    { etiqueta: 'Cupos para otras universidades', disponibles: e.disponibles.externos },
+  ];
 }
