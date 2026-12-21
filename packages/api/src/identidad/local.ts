@@ -8,7 +8,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { sign, verify } from 'hono/jwt';
 import * as z from 'zod';
-import { aErroresDeCampo, errorDeValidacion, ErrorPasate } from '@pasate/core';
+import { aErroresDeCampo, errorDeValidacion, ErrorPasate, LONGITUD_MAX_CONTRASENA } from '@pasate/core';
 import { leerJson, tokenBearer } from '../http';
 import type { RepositorioCredLocal } from '../repositorio/tipos';
 import { hashearContrasena, verificarContrasena, type HashLocal } from './hashLocal';
@@ -47,7 +47,7 @@ const EsquemaLogin = z
     contrasena: z
       .string({ error: 'Ingresa tu contraseña.' })
       .min(1, 'Ingresa tu contraseña.')
-      .max(256, 'Contraseña demasiado larga.'),
+      .max(LONGITUD_MAX_CONTRASENA, 'Contraseña demasiado larga.'),
   })
   .strip();
 

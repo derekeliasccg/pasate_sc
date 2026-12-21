@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { leerContrasenaDemo, leerDestino } from './cli';
+import { LONGITUD_MAX_CONTRASENA } from '@pasate/core';
+import { leerContrasenaDemo, leerDestino, validarContrasenaDemo } from './cli';
 import { endpointLocal } from './local';
 
 describe('leerContrasenaDemo', () => {
@@ -17,6 +18,22 @@ describe('leerContrasenaDemo', () => {
 
   it('R4.4 devuelve la contraseña del entorno si cumple la política', () => {
     expect(leerContrasenaDemo({ PASATE_DEMO_PASSWORD: 'demo-local-2026' })).toBe('demo-local-2026');
+  });
+
+  it('R4.4 acepta el máximo del login (256 caracteres) y rechaza 257 sin mostrar la contraseña', () => {
+    expect(LONGITUD_MAX_CONTRASENA).toBe(256);
+    const maxima = `a1${'x'.repeat(LONGITUD_MAX_CONTRASENA - 2)}`;
+    expect(maxima).toHaveLength(256);
+    expect(leerContrasenaDemo({ PASATE_DEMO_PASSWORD: maxima })).toBe(maxima);
+
+    const larga = `${maxima}y`;
+    expect(larga).toHaveLength(257);
+    expect(() => leerContrasenaDemo({ PASATE_DEMO_PASSWORD: larga })).toThrow(/256 caracteres/);
+    try {
+      validarContrasenaDemo(larga);
+    } catch (e) {
+      expect((e as Error).message).not.toContain(larga);
+    }
   });
 });
 

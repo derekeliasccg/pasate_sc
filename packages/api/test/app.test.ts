@@ -2,7 +2,7 @@
 // Las contraseñas se generan en cada ejecución; no se usa el `.env`.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Club, Evento, RegistroCuenta } from '@pasate/core';
+import { LONGITUD_MAX_CONTRASENA, type Club, type Evento, type RegistroCuenta } from '@pasate/core';
 import { CABECERA_ID_SOLICITUD, createApp } from '../src/app';
 import { hashearContrasena } from '../src/identidad/hashLocal';
 import { crearIdentidadLocal, DURACION_TOKEN_SEGUNDOS } from '../src/identidad/local';
@@ -86,8 +86,7 @@ let lineasLog: string[];
 let app: ReturnType<typeof createApp>;
 let personas: Record<'orgEspol' | 'orgUg' | 'estEspol' | 'estUg' | 'sinRegistro', Persona>;
 
-async function registrar(c: RegistroCuenta, conRegistro = true): Promise<Persona> {
-  const clave = contrasena();
+async function registrar(c: RegistroCuenta, conRegistro = true, clave = contrasena()): Promise<Persona> {
   const { hash, sal } = await hashearContrasena(clave);
   repo.credenciales.set(c.correo.toLowerCase(), { sub: c.sub, hash, sal });
   if (conRegistro) repo.cuentas.set(c.sub, c);
@@ -161,6 +160,23 @@ describe('Identidad_Local', () => {
     const cuerpo = (await res.json()) as { token: string; expiraEn: string };
     expect(cuerpo.token.split('.')).toHaveLength(3);
     expect(new Date(cuerpo.expiraEn).getTime()).toBe(ahora.getTime() + DURACION_TOKEN_SEGUNDOS * 1000);
+  });
+
+  it('R1.2 acepta una contraseña de 256 caracteres y rechaza 257 con 400 VALIDACION', async () => {
+    const maxima = `a1${'x'.repeat(LONGITUD_MAX_CONTRASENA - 2)}`;
+    expect(maxima).toHaveLength(256);
+    const p = await registrar(
+      cuenta({ correo: 'larga.prueba@ucsg.demo.test', nombre: 'Leocadia', apellido: 'Extensa', universidad: 'UCSG', rol: 'ESTUDIANTE' }),
+      true,
+      maxima,
+    );
+    expect(await login(p)).toMatch(/^[^.]+\.[^.]+\.[^.]+$/);
+
+    const res = await app.request('/local/auth/login', json({ correo: p.cuenta.correo, contrasena: `${maxima}y` }));
+    expect(res.status).toBe(400);
+    const cuerpo = (await res.json()) as { codigo: string; campos: { campo: string }[] };
+    expect(cuerpo.codigo).toBe('VALIDACION');
+    expect(cuerpo.campos.map((c) => c.campo)).toEqual(['contrasena']);
   });
 });
 

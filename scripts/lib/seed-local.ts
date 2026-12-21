@@ -17,6 +17,7 @@ import {
 } from '@pasate/api/items';
 import { hashearContrasena } from '@pasate/api/hashLocal';
 import { crearDatosDemo, type DatosDemo } from '../datos-demo';
+import { validarContrasenaDemo } from './cli';
 
 export type ItemSeed = ItemClub | ItemCuenta | ItemCredLocal | ItemEvento | ItemReserva | ItemContador;
 type Item = ItemSeed;
@@ -121,6 +122,8 @@ export async function vaciarTabla(doc: DynamoDBDocumentClient, tabla: string): P
  * Para volver al estado inicial en ese caso está `restablecer` (`npm run reset:local`).
  */
 export async function sembrar(doc: DynamoDBDocumentClient, tabla: string, opciones: OpcionesSeed): Promise<ResumenSeed> {
+  // Antes de tocar la tabla: una contraseña que el login rechaza dejaría las cuentas sin acceso.
+  validarContrasenaDemo(opciones.contrasena);
   const datos = crearDatosDemo(opciones.ahora);
   const items = await itemsDelSeed(datos, opciones.contrasena);
   const delSeed = new Set(items.map(claveTexto));
@@ -156,6 +159,8 @@ export async function restablecer(
   tabla: string,
   opciones: OpcionesSeed,
 ): Promise<ResumenSeed & { borrados: number }> {
+  // Se valida antes de vaciar la tabla para no dejarla sin datos demo.
+  validarContrasenaDemo(opciones.contrasena);
   const borrados = await vaciarTabla(doc, tabla);
   const resumen = await sembrar(doc, tabla, opciones);
   return { ...resumen, borrados };

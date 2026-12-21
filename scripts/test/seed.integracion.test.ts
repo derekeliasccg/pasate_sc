@@ -105,6 +105,14 @@ describe('seed y reset locales contra DynamoDB Local', () => {
     expect(await estado()).toEqual(inicial);
   });
 
+  it('R4.4 una contraseña de 257 caracteres se rechaza antes de sembrar o vaciar la tabla', async () => {
+    const larga = `a1${'x'.repeat(255)}`;
+    expect(larga).toHaveLength(257);
+    await expect(sembrar(doc, tabla, { ahora: AHORA, contrasena: larga })).rejects.toThrow(/256 caracteres/);
+    await expect(restablecer(doc, tabla, { ahora: AHORA, contrasena: larga })).rejects.toThrow(/256 caracteres/);
+    expect(await estado()).toEqual(inicial);
+  });
+
   it('R4.11 el reset elimina lo creado después del seed y deja exactamente el estado inicial', async () => {
     const repo = new RepositorioDynamo(doc, tabla);
     const sub = `registrado-${randomUUID()}`;
