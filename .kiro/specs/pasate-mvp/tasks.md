@@ -40,7 +40,7 @@ Reglas de ejecución:
     - Crear `scripts/seed.ts --destino local`, que escribe el dataset y los usuarios de la Identidad_Local con la contraseña de `PASATE_DEMO_PASSWORD`, y falla con un mensaje claro si la variable falta
     - Crear `scripts/reset.ts --destino local`, que restaura el estado inicial
     - _Requirements: 4.1, 4.2, 4.3, 4.6, 4.7, 4.8, 4.9, 4.10, 4.11_
-  - [ ] 1.5 Implementar la API Hono mínima con la Identidad_Local
+  - [x] 1.5 Implementar la API Hono mínima con la Identidad_Local
     - Crear `createApp(deps)` con el middleware de `idSolicitud`, logs JSON sin PII, errores (`aRespuestaError`), autenticación y carga del Registro_Cuenta (403 `CUENTA_SIN_REGISTRO`)
     - Crear `identidad/local.ts` con `/local/auth/login` y `/local/auth/logout`: hash `scrypt`, JWT HS256 con clave aleatoria por proceso, el mismo mensaje genérico para cuenta inexistente y contraseña incorrecta, y la guardia que impide arrancar fuera del entorno local
     - Crear las rutas `GET /salud`, `GET /yo`, `GET /eventos`, `GET /eventos/:id`, `POST /eventos` (solo organizador, con el club de la sesión) y `POST /eventos/:id/reservas` (clasificación interna o externa más la transacción)

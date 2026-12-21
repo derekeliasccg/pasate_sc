@@ -58,6 +58,25 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797861899234
       }
+    ],
+    "1.5 Implementar la API Hono mínima con la Identidad_Local": [
+      {
+        "executionId": "a0c318ec-a680-4588-bf5c-6ca10c86cde6",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797861947680
+      },
+      {
+        "executionId": "a0c318ec-a680-4588-bf5c-6ca10c86cde6",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797863533555
+      }
+    ],
+    "1.6 Implementar la web mínima": [
+      {
+        "executionId": "a0c318ec-a680-4588-bf5c-6ca10c86cde6",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797863563320
+      }
     ]
   }
 }
