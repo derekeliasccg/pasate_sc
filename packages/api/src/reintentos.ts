@@ -1,7 +1,13 @@
-// Reintentos de la transacción de reserva ante `TransactionConflict` (design.md, "Transacción de reserva").
+// Reintentos de la transacción de reserva (design.md, "Transacción de reserva").
 
-/** Intentos totales de la transacción antes de responder 503 CONFLICTO_TEMPORAL. */
-export const MAX_INTENTOS_RESERVA = 5;
+/**
+ * Reintentos permitidos después de la transacción inicial: como máximo 1 + 5 = 6 escrituras por
+ * solicitud. Ante `TransactionConflict` cada reintento va precedido de una espera aleatoria de
+ * 20–200 ms. Un `ConditionalCheckFailed` del evento cuya reevaluación aún permite reservar (lectura
+ * desfasada) también reintenta, sin espera, y consume este mismo límite. Agotado el límite, la API
+ * responde 503 CONFLICTO_TEMPORAL.
+ */
+export const MAX_REINTENTOS_RESERVA = 5;
 
 export const ESPERA_MIN_MS = 20;
 export const ESPERA_MAX_MS = 200;

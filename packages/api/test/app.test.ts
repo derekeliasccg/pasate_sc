@@ -7,7 +7,6 @@ import { CABECERA_ID_SOLICITUD, createApp } from '../src/app';
 import { hashearContrasena } from '../src/identidad/hashLocal';
 import { crearIdentidadLocal, DURACION_TOKEN_SEGUNDOS } from '../src/identidad/local';
 import { crearLoggerJson } from '../src/log';
-import { MAX_INTENTOS_RESERVA } from '../src/reintentos';
 import { claveReservaMemoria, RepositorioMemoria } from '../src/repositorio/memoria';
 
 const ENV_LOCAL = { PASATE_ENTORNO: 'local', PASATE_IDENTIDAD: 'local' };
@@ -692,7 +691,9 @@ describe('Elegibilidad en el catálogo, la ficha y la reserva', () => {
 });
 
 describe('Transacción de reserva: reintentos y carreras', () => {
-  it(`R9.5 ${MAX_INTENTOS_RESERVA} conflictos seguidos responden 503 CONFLICTO_TEMPORAL sin cambios`, async () => {
+  // Las expectativas son literales (1 intento inicial + 5 reintentos, design.md) y no dependen de
+  // MAX_REINTENTOS_RESERVA, para que un cambio de la constante no pase inadvertido.
+  it('R9.5 seis conflictos seguidos responden 503 CONFLICTO_TEMPORAL sin cambios', async () => {
     const e = evento();
     await repo.crearEvento(e);
     let intentos = 0;
@@ -703,26 +704,45 @@ describe('Transacción de reserva: reintentos y carreras', () => {
     const r = await reservarComo(await login(personas.estUg), e.id);
     expect(r.estado).toBe(503);
     expect(r.cuerpo.codigo).toBe('CONFLICTO_TEMPORAL');
-    expect(intentos).toBe(MAX_INTENTOS_RESERVA);
-    expect(esperas).toBe(MAX_INTENTOS_RESERVA - 1);
+    expect(intentos).toBe(6);
+    expect(esperas).toBe(5);
     expect(repo.reservas.size).toBe(0);
     expect(repo.eventos.get(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 0 });
   });
 
-  it('R9.1 dos conflictos y luego éxito responden 201 con una sola reserva y un solo cupo descontado', async () => {
+  it('R9.1 cinco conflictos y luego éxito responden 201 con una sola reserva y un solo cupo descontado', async () => {
     const e = evento();
     await repo.crearEvento(e);
     let intentos = 0;
     repo.antesDeReservar = () => {
       intentos += 1;
-      return intentos <= 2 ? 'CONFLICTO' : undefined;
+      return intentos <= 5 ? 'CONFLICTO' : undefined;
     };
     const r = await reservarComo(await login(personas.estUg), e.id);
     expect(r.estado).toBe(201);
-    expect(intentos).toBe(3);
-    expect(esperas).toBe(2);
+    expect(intentos).toBe(6);
+    expect(esperas).toBe(5);
     expect(repo.reservas.size).toBe(1);
     expect(repo.eventos.get(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 1 });
+  });
+
+  it('R9.5 una condición del evento que falla mientras la relectura aún permite reservar comparte el límite de 5 reintentos', async () => {
+    const e = evento();
+    await repo.crearEvento(e);
+    let intentos = 0;
+    // Simula una relectura desfasada: la transacción rechaza la condición del evento, pero la
+    // lectura sigue mostrando cupos libres.
+    repo.reservar = async () => {
+      intentos += 1;
+      return { ok: false, causa: 'CONDICION_EVENTO' };
+    };
+    const r = await reservarComo(await login(personas.estUg), e.id);
+    expect(r.estado).toBe(503);
+    expect(r.cuerpo.codigo).toBe('CONFLICTO_TEMPORAL');
+    expect(intentos).toBe(6);
+    expect(esperas).toBe(0);
+    expect(repo.reservas.size).toBe(0);
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 0 });
   });
 
   it('R9.1 R8.8 si otro estudiante toma el último cupo entre la evaluación y la transacción, responde 409 CUPOS_EXTERNOS_AGOTADOS', async () => {

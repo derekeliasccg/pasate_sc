@@ -24,7 +24,7 @@ import { exigirRol } from '../autorizacion';
 import type { Dependencias, Entorno } from '../contexto';
 import { leerJson } from '../http';
 import { elegibilidadJson, enlaceParaReserva, eventoJson, type ElegibilidadJson } from '../presentacion';
-import { esperarReintentoAleatorio, MAX_INTENTOS_RESERVA } from '../reintentos';
+import { esperarReintentoAleatorio, MAX_REINTENTOS_RESERVA } from '../reintentos';
 import type { EventoConCupos, Repositorio } from '../repositorio/tipos';
 
 /** Respuesta_Error de un Motivo_Restriccion: código, estado (Req. 8.10) y texto del Modulo_Reglas. */
@@ -161,7 +161,8 @@ export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
   //      - DUPLICADA → 409 YA_RESERVADO.
   //      - CONDICION_EVENTO → releer evento y reserva y reevaluar con el mismo `ahora`.
   //      - CONFLICTO → espera aleatoria y reintento.
-  //      Hasta MAX_INTENTOS_RESERVA transacciones en total; luego 503 CONFLICTO_TEMPORAL.
+  //      1 transacción inicial + hasta MAX_REINTENTOS_RESERVA reintentos (por CONFLICTO o por una
+  //      CONDICION_EVENTO cuya reevaluación aún permite reservar); luego 503 CONFLICTO_TEMPORAL.
   // Ningún rechazo crea Reserva ni modifica cupos: solo la transacción escribe (Req. 9.5).
   app.post('/eventos/:id/reservas', async (c) => {
     const cuenta = c.var.cuenta;
@@ -170,18 +171,18 @@ export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
     let evento = await deps.repo.obtenerEvento(id);
     if (!evento) throw noEncontrado();
 
-    for (let intentos = 0; ; ) {
+    for (let reintentos = 0; ; reintentos += 1) {
       const yaReservado = await tieneReserva(deps.repo, cuenta, evento.id);
       const eleg = evaluarElegibilidad(cuenta, evento, evento, yaReservado, ahora);
       if (eleg.estado === 'YA_RESERVADO') throw errorMotivo('YA_RESERVADO', evento);
       if (eleg.estado === 'NO_PUEDE_RESERVAR') throw errorMotivo(eleg.motivo, evento);
-      if (intentos >= MAX_INTENTOS_RESERVA) throw conflictoTemporal();
+      if (reintentos > MAX_REINTENTOS_RESERVA) throw conflictoTemporal();
 
-      intentos += 1;
       const r = await deps.repo.reservar(evento, cuenta, eleg.tipo, ahora);
       if (r.ok) return reservaCreada(c, evento, r.reserva);
       if (r.causa === 'DUPLICADA') throw errorMotivo('YA_RESERVADO', evento);
-      if (r.causa === 'CONFLICTO' && intentos < MAX_INTENTOS_RESERVA) await esperarReintento();
+      // Esperar solo si queda un reintento por hacer.
+      if (r.causa === 'CONFLICTO' && reintentos < MAX_REINTENTOS_RESERVA) await esperarReintento();
 
       // Releer el evento (lectura consistente) para reevaluar con los contadores actuales.
       const actual = await deps.repo.obtenerEvento(id);
