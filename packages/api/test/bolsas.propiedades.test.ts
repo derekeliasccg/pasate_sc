@@ -167,7 +167,7 @@ const RECHAZOS_ESPERADOS: Readonly<Record<string, number>> = {
   CUPOS_EXTERNOS_AGOTADOS: 409,
 };
 
-/** Las cuatro condiciones de la Property 11 sobre el estado final y la cota de respuestas 201. */
+/** Las cuatro condiciones de la Property 11 sobre el estado final y el número exacto de 201 por bolsa. */
 function verificarEstadoFinal(caso: Caso, repo: RepositorioMemoria, respuestas: Respuesta[]): void {
   const e = caso.evento;
   const meta = repo.eventos.get(e.id)!;
@@ -197,8 +197,10 @@ function verificarEstadoFinal(caso: Caso, repo: RepositorioMemoria, respuestas: 
     expect(r.tipo).toBe(clasificar(caso.estudiantes[r.estudiante]!, e.universidadAnfitriona));
   }
 
-  // Cota: los 201 de cada bolsa no superan los estudiantes habilitados distintos que lo
-  // intentaron ni la capacidad de esa bolsa.
+  // R9.2 (en memoria): el evento es futuro, parte sin reservas y en memoria no hay conflictos
+  // salvo que se inyecten, así que cada bolsa acepta EXACTAMENTE el mínimo entre su capacidad y
+  // los estudiantes habilitados distintos que lo intentaron. Una regresión que rechazara
+  // reservas válidas (p. ej. 409 de cupos agotados con cupos libres) no cumpliría la igualdad.
   for (const tipo of ['INTERNA', 'EXTERNA'] as const) {
     const candidatos = new Set(
       caso.intentos.filter((i) => {
@@ -206,8 +208,9 @@ function verificarEstadoFinal(caso: Caso, repo: RepositorioMemoria, respuestas: 
         return habilitada(e, u) && clasificar(u, e.universidadAnfitriona) === tipo;
       }),
     );
-    const exitosBolsa = exitos.filter((r) => r.tipo === tipo).length;
-    expect(exitosBolsa).toBeLessThanOrEqual(Math.min(candidatos.size, capacidadDeBolsa(e, tipo)));
+    const esperado = Math.min(candidatos.size, capacidadDeBolsa(e, tipo));
+    expect(exitos.filter((r) => r.tipo === tipo).length, `201 de la bolsa ${tipo}`).toBe(esperado);
+    expect(guardadas.filter((r) => r.tipo === tipo).length).toBe(esperado);
   }
 
   // Todo rechazo es un Motivo_Restriccion esperado con su estado.
