@@ -3,7 +3,7 @@
 //
 // Middleware, en orden:
 //   idSolicitud → log JSON → errores (onError con aRespuestaError) → CORS →
-//   autenticación (401 NO_AUTENTICADO) → carga del Registro_Cuenta (403 CUENTA_SIN_REGISTRO) → ruta.
+//   origen de la web en métodos que modifican datos (403 ORIGEN_NO_PERMITIDO) → autenticación (401 NO_AUTENTICADO) → carga del Registro_Cuenta (403 CUENTA_SIN_REGISTRO) → ruta.
 // Las rutas públicas (`/salud` y `/local/auth/*`) se saltan la autenticación.
 import { randomUUID } from 'node:crypto';
 import { Hono, type Context } from 'hono';
@@ -11,6 +11,7 @@ import { cors } from 'hono/cors';
 import { matchedRoutes } from 'hono/route';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { aRespuestaError, ErrorPasate } from '@pasate/core';
+import { exigirOrigenWeb } from './autorizacion';
 import type { Dependencias, Entorno } from './contexto';
 import { hashSub, RUTA_NO_ENCONTRADA } from './log';
 import { cuentaJson } from './presentacion';
@@ -82,17 +83,23 @@ export function createApp(deps: Dependencias): Hono<Entorno> {
     return c.json({ codigo: 'NO_ENCONTRADO', mensaje: 'Recurso no encontrado.', idSolicitud: c.var.idSolicitud }, 404);
   });
 
-  // 4. CORS: solo el origen configurado de la Pasate_Web.
+  // 4. CORS: solo el origen configurado de la Pasate_Web (Req. 1.13). Un origen ajeno no recibe
+  // `Access-Control-Allow-Origin`. Sin credenciales: la sesión viaja en `Authorization: Bearer`.
+  // PUT es para las rutas de perfil y asistencia del contrato de la API.
   app.use(
     '*',
     cors({
-      origin: deps.origenWeb,
-      allowMethods: ['GET', 'POST', 'PUT', 'OPTIONS'],
+      origin: (origen) => (origen === deps.origenWeb ? origen : null),
+      allowMethods: ['GET', 'POST', 'PUT'],
       allowHeaders: ['Authorization', 'Content-Type'],
       exposeHeaders: [CABECERA_ID_SOLICITUD],
+      credentials: false,
       maxAge: 600,
     }),
   );
+
+  // 4b. Una solicitud que modifica datos con un `Origin` ajeno no se procesa (403 ORIGEN_NO_PERMITIDO).
+  app.use('*', exigirOrigenWeb(deps.origenWeb));
 
   // 5 y 6. Autenticación y carga del Registro_Cuenta. El `sub` sale solo del token.
   app.use('*', async (c, next) => {

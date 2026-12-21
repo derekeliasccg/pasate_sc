@@ -687,11 +687,161 @@ describe('Plantilla de ruta en los logs', () => {
   });
 });
 
+const AJENO = 'https://ajeno.demo.test';
+
 describe('CORS', () => {
   it('R1.13 solo acepta el origen configurado de la web', async () => {
     const propio = await app.request('/salud', { headers: { origin: ORIGEN } });
-    const ajeno = await app.request('/salud', { headers: { origin: 'https://ajeno.demo.test' } });
+    const ajeno = await app.request('/salud', { headers: { origin: AJENO } });
     expect(propio.headers.get('access-control-allow-origin')).toBe(ORIGEN);
-    expect(ajeno.headers.get('access-control-allow-origin')).not.toBe('https://ajeno.demo.test');
+    expect(ajeno.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('R1.13 la preflight de un origen ajeno no recibe Access-Control-Allow-Origin; la propia, métodos acotados y sin credenciales', async () => {
+    const preflight = (origin: string) =>
+      app.request('/eventos', {
+        method: 'OPTIONS',
+        headers: { origin, 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,content-type' },
+      });
+    const ajena = await preflight(AJENO);
+    expect(ajena.headers.get('access-control-allow-origin')).toBeNull();
+
+    const propia = await preflight(ORIGEN);
+    expect(propia.status).toBe(204);
+    expect(propia.headers.get('access-control-allow-origin')).toBe(ORIGEN);
+    expect(propia.headers.get('access-control-allow-methods')?.split(',').sort()).toEqual(['GET', 'POST', 'PUT']);
+    expect(propia.headers.get('access-control-allow-headers')?.toLowerCase().split(',').sort()).toEqual(['authorization', 'content-type']);
+    expect(propia.headers.get('access-control-allow-credentials')).toBeNull();
+  });
+
+  it('R1.13 un error de la API al origen propio conserva Access-Control-Allow-Origin', async () => {
+    const res = await app.request('/yo', { headers: { origin: ORIGEN } });
+    expect(res.status).toBe(401);
+    expect(res.headers.get('access-control-allow-origin')).toBe(ORIGEN);
+  });
+
+  it('R1.13 un POST con Origin ajeno responde 403 ORIGEN_NO_PERMITIDO sin publicar, reservar ni iniciar sesión', async () => {
+    const e = evento();
+    await repo.crearEvento(e);
+    const conOrigen = (init: RequestInit, origin: string): RequestInit => ({
+      ...init,
+      headers: { ...(init.headers as Record<string, string>), origin },
+    });
+    const tokenOrg = await login(personas.orgEspol);
+    const tokenEst = await login(personas.estUg);
+    const intentos: [string, RequestInit][] = [
+      ['/eventos', json(formularioEvento(), tokenOrg)],
+      [`/eventos/${e.id}/reservas`, json({}, tokenEst)],
+      ['/local/auth/login', json({ correo: personas.estUg.cuenta.correo, contrasena: personas.estUg.contrasena })],
+    ];
+    for (const [ruta, init] of intentos) {
+      const res = await app.request(ruta, conOrigen(init, AJENO));
+      expect(res.status, ruta).toBe(403);
+      expect(res.headers.get('access-control-allow-origin'), ruta).toBeNull();
+      const cuerpo = (await res.json()) as Record<string, unknown>;
+      expect(cuerpo.codigo, ruta).toBe('ORIGEN_NO_PERMITIDO');
+      expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'idSolicitud', 'mensaje']);
+    }
+    expect(repo.eventos.size).toBe(1);
+    expect(repo.reservas.size).toBe(0);
+    expect(repo.eventos.get(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 0 });
+
+    // El mismo POST desde el origen de la web sí se procesa.
+    const propio = await app.request(`/eventos/${e.id}/reservas`, conOrigen(json({}, tokenEst), ORIGEN));
+    expect(propio.status).toBe(201);
+    expect(propio.headers.get('access-control-allow-origin')).toBe(ORIGEN);
+  });
+});
+
+describe('Campos del cliente ignorados', () => {
+  /** Claves de identidad que un cliente malicioso podría enviar. */
+  const inyectadas = (sub: string) => ({ universidad: 'ESPOL', rol: 'ORGANIZADOR', clubId: clubEspol.id, sub });
+  const cabecerasInyectadas = (sub: string) => ({
+    'x-universidad': 'ESPOL',
+    'x-rol': 'ORGANIZADOR',
+    'x-club-id': clubEspol.id,
+    'x-sub': sub,
+  });
+  const consultaInyectada = (sub: string) => new URLSearchParams(inyectadas(sub)).toString();
+
+  it('R1.6 R1.5 un estudiante UG que se declara organizador de ESPOL sigue siendo estudiante UG en /yo, la ficha y la reserva', async () => {
+    const p = personas.estUg;
+    const otro = personas.orgEspol.cuenta.sub;
+    const token = await login(p);
+    const cabeceras = { authorization: `Bearer ${token}`, ...cabecerasInyectadas(otro) };
+
+    const yo = await app.request(`/yo?${consultaInyectada(otro)}`, { headers: cabeceras });
+    expect(yo.status).toBe(200);
+    expect(await yo.json()).toMatchObject({ universidad: 'UG', rol: 'ESTUDIANTE', correo: p.cuenta.correo });
+
+    // Evento Solo_Propia de ESPOL: declararse de ESPOL no habilita la reserva.
+    const soloPropia = evento({ politica: 'SOLO_PROPIA', cupoExterno: 0 });
+    // Evento con cupo externo: la reserva se clasifica como externa y queda a nombre de la Sesion.
+    const abierto = evento();
+    await repo.crearEvento(soloPropia);
+    await repo.crearEvento(abierto);
+
+    const ficha = await app.request(`/eventos/${soloPropia.id}?${consultaInyectada(otro)}`, { headers: cabeceras });
+    expect(((await ficha.json()) as { evento: { elegibilidad: ElegibilidadRespuesta } }).evento.elegibilidad).toMatchObject({
+      estado: 'NO_PUEDE_RESERVAR',
+      motivo: 'SOLO_UNIVERSIDAD_ANFITRIONA',
+    });
+    const fichaAbierta = await app.request(`/eventos/${abierto.id}?${consultaInyectada(otro)}`, { headers: cabeceras });
+    const elegAbierta = ((await fichaAbierta.json()) as { evento: Record<string, unknown> }).evento;
+    expect(elegAbierta.elegibilidad).toEqual({ estado: 'PUEDE_RESERVAR', tipo: 'EXTERNA', disponibles: 2 });
+    expect(elegAbierta).not.toHaveProperty('enlaceAcceso');
+
+    const reservar = (id: string) =>
+      app.request(`/eventos/${id}/reservas?${consultaInyectada(otro)}`, {
+        method: 'POST',
+        headers: { ...cabeceras, 'content-type': 'application/json' },
+        body: JSON.stringify(inyectadas(otro)),
+      });
+    const rechazo = await reservar(soloPropia.id);
+    expect(rechazo.status).toBe(403);
+    expect(((await rechazo.json()) as { codigo: string }).codigo).toBe('SOLO_UNIVERSIDAD_ANFITRIONA');
+
+    const ok = await reservar(abierto.id);
+    expect(ok.status).toBe(201);
+    expect(((await ok.json()) as { reserva: { tipo: string } }).reserva.tipo).toBe('EXTERNA');
+    expect([...repo.reservas.keys()]).toEqual([claveReservaMemoria(abierto.id, p.cuenta.sub)]);
+    expect(repo.reservas.get(claveReservaMemoria(abierto.id, p.cuenta.sub))).toMatchObject({ universidadEstudiante: 'UG', tipo: 'EXTERNA' });
+    expect(repo.eventos.get(abierto.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 1 });
+    expect(repo.eventos.get(soloPropia.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 0 });
+  });
+
+  it('R6.2 R1.6 un estudiante que publica con rol ORGANIZADOR en cuerpo, consulta y cabeceras recibe 403 PROHIBIDO sin crear', async () => {
+    const p = personas.estEspol;
+    const token = await login(p);
+    const res = await app.request(`/eventos?${consultaInyectada(personas.orgEspol.cuenta.sub)}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+        ...cabecerasInyectadas(personas.orgEspol.cuenta.sub),
+      },
+      body: JSON.stringify(formularioEvento(inyectadas(personas.orgEspol.cuenta.sub))),
+    });
+    expect(res.status).toBe(403);
+    const cuerpo = (await res.json()) as Record<string, unknown>;
+    expect(cuerpo.codigo).toBe('PROHIBIDO');
+    expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'idSolicitud', 'mensaje']);
+    expect(repo.eventos.size).toBe(0);
+  });
+
+  it('R6.1 R1.6 un organizador UG que envía club y universidad de ESPOL publica en su club UG', async () => {
+    const token = await login(personas.orgUg);
+    const res = await app.request(`/eventos?${consultaInyectada(personas.orgEspol.cuenta.sub)}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+        ...cabecerasInyectadas(personas.orgEspol.cuenta.sub),
+      },
+      body: JSON.stringify(formularioEvento({ ...inyectadas(personas.orgEspol.cuenta.sub), universidadAnfitriona: 'ESPOL' })),
+    });
+    expect(res.status).toBe(201);
+    const { evento: creado } = (await res.json()) as { evento: { id: string } };
+    expect(repo.eventos.get(creado.id)).toMatchObject({ clubId: clubUg.id, universidadAnfitriona: 'UG' });
   });
 });

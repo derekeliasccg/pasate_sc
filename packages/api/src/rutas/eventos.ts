@@ -15,6 +15,7 @@ import {
   type RegistroCuenta,
   type Reserva,
 } from '@pasate/core';
+import { exigirRol } from '../autorizacion';
 import type { Dependencias, Entorno } from '../contexto';
 import { leerJson } from '../http';
 import { elegibilidadJson, eventoJson, type ElegibilidadJson } from '../presentacion';
@@ -109,10 +110,7 @@ export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
   // Publicación (Req. 6.1, 6.2, 6.17): club y universidad del Registro_Cuenta; las claves
   // desconocidas del cuerpo (clubId, universidadAnfitriona…) se descartan en el esquema.
   app.post('/eventos', async (c) => {
-    const cuenta = c.var.cuenta;
-    if (cuenta.rol !== 'ORGANIZADOR') {
-      throw new ErrorPasate('PROHIBIDO', 403, 'Solo los organizadores pueden publicar eventos.');
-    }
+    const cuenta = exigirRol(c, 'ORGANIZADOR', 'Solo los organizadores pueden publicar eventos.');
     const club = cuenta.clubId ? await deps.repo.obtenerClub(cuenta.clubId) : null;
     if (!club) throw new ErrorPasate('PROHIBIDO', 403, 'Tu cuenta no está vinculada a un club.');
 
