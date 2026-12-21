@@ -76,18 +76,18 @@ Reglas de ejecución:
     - Devolver la `elegibilidad` en el catálogo y la ficha. En `POST /reservas`: evaluar primero; ejecutar la transacción; ante `ConditionalCheckFailed` releer el evento y reevaluar; ante `TransactionConflict` reintentar hasta 5 veces y luego responder 503 `CONFLICTO_TEMPORAL`; responder 404 si el evento no existe
     - Usar el motivo como `codigo`, con el estado de `ESTADO_HTTP_MOTIVO`
     - _Requirements: 7.6, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.10, 8.11, 8.12, 9.1, 9.5, 20.3_
-  - [ ] 3.5 Escribir la prueba de propiedad de equivalencia entre estado y reserva
+  - [x] 3.5 Escribir la prueba de propiedad de equivalencia entre estado y reserva
     - **Property 6: El estado mostrado coincide con el resultado de reservar**
     - **Validates: Requirements 7.6, 8.12, 20.3**
-  - [ ] 3.6 Escribir la prueba de propiedad de bolsas separadas
+  - [x] 3.6 Escribir la prueba de propiedad de bolsas separadas
     - **Property 11: Las bolsas nunca se mezclan ni se sobrepasan, y no hay duplicados**
     - **Validates: Requirements 8.13, 9.3, 9.4**
-  - [ ] 3.7 Aplicar la autorización por rol y club e ignorar los campos del cliente
+  - [x] 3.7 Aplicar la autorización por rol y club e ignorar los campos del cliente
     - Los esquemas usan `.strip()`. Ninguna ruta lee universidad, rol, club ni sub de la solicitud
     - Responder 403 `PROHIBIDO` cuando un estudiante intenta publicar
     - Configurar CORS con el origen de la web
     - _Requirements: 1.5, 1.6, 1.13, 6.1, 6.2_
-  - [ ] 3.8 Escribir la prueba de propiedad de campos del cliente ignorados
+  - [x] 3.8 Escribir la prueba de propiedad de campos del cliente ignorados
     - **Property 1: Los valores enviados por el cliente no cambian las decisiones**
     - **Validates: Requirements 1.6, 3.6, 5.9, 6.1**
   - [ ] 3.9 Implementar la visibilidad del enlace y el motivo en la web

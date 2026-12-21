@@ -3,6 +3,18 @@
     "3.3 Escribir la prueba de propiedad de precedencia de motivos": {
       "status": "passed",
       "lastRunTimestamp": 1797891837192
+    },
+    "3.5 Escribir la prueba de propiedad de equivalencia entre estado y reserva": {
+      "status": "passed",
+      "lastRunTimestamp": 1797892957509
+    },
+    "3.6 Escribir la prueba de propiedad de bolsas separadas": {
+      "status": "passed",
+      "lastRunTimestamp": 1797893168461
+    },
+    "3.8 Escribir la prueba de propiedad de campos del cliente ignorados": {
+      "status": "passed",
+      "lastRunTimestamp": 1797893955754
     }
   },
   "executionHistory": {
@@ -158,6 +170,54 @@
         "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797892631311
+      }
+    ],
+    "3.5 Escribir la prueba de propiedad de equivalencia entre estado y reserva": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797892649111
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797892985314
+      }
+    ],
+    "3.6 Escribir la prueba de propiedad de bolsas separadas": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797893036556
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797893246713
+      }
+    ],
+    "3.7 Aplicar la autorización por rol y club e ignorar los campos del cliente": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797893264501
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797893445742
+      }
+    ],
+    "3.8 Escribir la prueba de propiedad de campos del cliente ignorados": [
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797893462945
+      },
+      {
+        "executionId": "05d15139-ea3f-402e-bfe3-54fce407a2df",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797894001944
       }
     ]
   }
