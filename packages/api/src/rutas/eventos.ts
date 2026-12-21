@@ -19,7 +19,7 @@ import {
 import { exigirRol } from '../autorizacion';
 import type { Dependencias, Entorno } from '../contexto';
 import { leerJson } from '../http';
-import { elegibilidadJson, eventoJson, type ElegibilidadJson } from '../presentacion';
+import { elegibilidadJson, enlaceParaReserva, eventoJson, type ElegibilidadJson } from '../presentacion';
 import { esperarReintentoAleatorio, MAX_INTENTOS_RESERVA } from '../reintentos';
 import type { EventoConCupos, Repositorio } from '../repositorio/tipos';
 
@@ -51,7 +51,7 @@ async function tieneReserva(repo: Repositorio, cuenta: RegistroCuenta, eventoId:
  * Resolutor de clubes con caché por solicitud: cada `clubId` se lee una sola vez del repositorio,
  * aunque varios eventos lo compartan o se pida en paralelo (se guarda la promesa, no el valor).
  */
-function crearResolutorClubes(repo: Repositorio) {
+export function crearResolutorClubes(repo: Repositorio) {
   const cache = new Map<string, Promise<Club | null>>();
   return (id: string): Promise<Club | null> => {
     let club = cache.get(id);
@@ -173,7 +173,7 @@ export function rutasEventos(app: Hono<Entorno>, deps: Dependencias): void {
 
 /** 201 de una reserva creada: Sede, Instrucciones_Visitantes y, si aplica, Enlace_Acceso (Req. 8.12). */
 function reservaCreada(c: Context<Entorno>, evento: EventoConCupos, reserva: Reserva) {
-  const conEnlace = evento.modalidad !== 'PRESENCIAL' && evento.enlaceAcceso !== undefined;
+  const enlace = enlaceParaReserva(evento);
   return c.json(
     {
       reserva: {
@@ -191,7 +191,7 @@ function reservaCreada(c: Context<Entorno>, evento: EventoConCupos, reserva: Res
       },
       ...(evento.sede ? { sede: { campus: evento.sede.campus, lugar: evento.sede.lugar } } : {}),
       instrucciones: evento.instrucciones,
-      ...(conEnlace ? { enlaceAcceso: evento.enlaceAcceso } : {}),
+      ...(enlace !== undefined ? { enlaceAcceso: enlace } : {}),
     },
     201,
   );

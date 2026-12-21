@@ -4,10 +4,10 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ListTablesCommand, type DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { GetCommand, PutCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { BatchGetCommand, GetCommand, PutCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { CuentaAutorizada, Evento } from '@pasate/core';
 import { crearClienteDocumento, crearClienteDynamo, type ConfigDynamo } from '../src/repositorio/config';
-import { RepositorioDynamo } from '../src/repositorio/dynamo';
+import { MAX_INTENTOS_BATCH_GET, RepositorioDynamo } from '../src/repositorio/dynamo';
 import { clave } from '../src/repositorio/items';
 import { borrarTabla, crearTablaSiNoExiste } from '../src/repositorio/tabla';
 
@@ -234,6 +234,97 @@ describe('RepositorioDynamo contra DynamoDB Local', () => {
 
     expect((await repo.listarIdsEventosReservados(est.sub)).sort()).toEqual([a.id, b.id].sort());
     expect(await repo.listarIdsEventosReservados(otro.sub)).toEqual([a.id]);
+  });
+
+  it('R10.2 listarReservasDeEstudiante devuelve solo las reservas completas del estudiante, por inicio', async () => {
+    const tarde = nuevoEvento({ inicio: new Date('2026-12-28T15:00:00.000Z'), fin: new Date('2026-12-28T17:00:00.000Z') });
+    const temprano = nuevoEvento({ inicio: new Date('2026-12-22T13:00:00.000Z'), fin: new Date('2026-12-22T14:00:00.000Z') });
+    await Promise.all([tarde, temprano].map((e) => repo.crearEvento(e)));
+    const est = estudiante('UG');
+    const otro = estudiante('ESPOL');
+    expect(await repo.listarReservasDeEstudiante(est.sub)).toEqual([]);
+
+    expect((await repo.reservar(tarde, est, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.reservar(temprano, est, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.reservar(temprano, otro, 'INTERNA', AHORA)).ok).toBe(true);
+
+    const propias = await repo.listarReservasDeEstudiante(est.sub);
+    expect(propias.map((r) => r.eventoId)).toEqual([temprano.id, tarde.id]);
+    expect(propias[0]).toEqual({
+      eventoId: temprano.id,
+      sub: est.sub,
+      universidadEstudiante: 'UG',
+      universidadAnfitriona: 'ESPOL',
+      tipo: 'EXTERNA',
+      creadaEn: AHORA,
+      esDemo: false,
+    });
+    expect(await repo.listarReservasDeEstudiante(otro.sub)).toMatchObject([{ eventoId: temprano.id, sub: otro.sub, tipo: 'INTERNA' }]);
+  });
+
+  it('R10.1 obtenerEventos lee en lotes de 100, sin repetidos y omitiendo los inexistentes', async () => {
+    const eventos = Array.from({ length: 101 }, () => nuevoEvento());
+    await Promise.all(eventos.map((e) => repo.crearEvento(e)));
+    const lotes: number[] = [];
+    const docContado = {
+      send: (comando: unknown) => {
+        if (comando instanceof BatchGetCommand) lotes.push(comando.input.RequestItems?.[config.tabla]?.Keys?.length ?? 0);
+        return doc.send(comando as BatchGetCommand);
+      },
+    } as unknown as DynamoDBDocumentClient;
+    const repoContado = new RepositorioDynamo(docContado, config.tabla);
+
+    const ids = [...eventos.map((e) => e.id), eventos[0]!.id, 'no-existe'];
+    const leidos = await repoContado.obtenerEventos(ids);
+    expect(lotes).toEqual([100, 2]);
+    expect(leidos.map((e) => e.id).sort()).toEqual(eventos.map((e) => e.id).sort());
+    expect(leidos.find((e) => e.id === eventos[5]!.id)).toEqual({ ...eventos[5], reservasInternas: 0, reservasExternas: 0 });
+    expect(await repo.obtenerEventos([])).toEqual([]);
+  });
+
+  it('R10.1 obtenerEventos reenvía las UnprocessedKeys hasta leer todos los eventos', async () => {
+    const eventos = Array.from({ length: 3 }, () => nuevoEvento());
+    await Promise.all(eventos.map((e) => repo.crearEvento(e)));
+    // Simula una respuesta parcial de DynamoDB: en la primera llamada solo procesa la primera clave
+    // (contra DynamoDB Local) y devuelve el resto como UnprocessedKeys.
+    const enviadas: number[] = [];
+    const esperas: number[] = [];
+    const docParcial = {
+      send: async (comando: unknown) => {
+        if (!(comando instanceof BatchGetCommand)) return doc.send(comando as BatchGetCommand);
+        const claves = comando.input.RequestItems?.[config.tabla]?.Keys ?? [];
+        enviadas.push(claves.length);
+        if (enviadas.length > 1) return doc.send(comando);
+        const [primera, ...resto] = claves;
+        const r = await doc.send(new BatchGetCommand({ RequestItems: { [config.tabla]: { Keys: [primera!] } } }));
+        return { ...r, UnprocessedKeys: { [config.tabla]: { Keys: resto } } };
+      },
+    } as unknown as DynamoDBDocumentClient;
+    const repoParcial = new RepositorioDynamo(docParcial, config.tabla, async (intento) => {
+      esperas.push(intento);
+    });
+
+    const leidos = await repoParcial.obtenerEventos(eventos.map((e) => e.id));
+    expect(enviadas).toEqual([3, 2]);
+    expect(esperas).toEqual([1]);
+    expect(leidos.map((e) => e.id).sort()).toEqual(eventos.map((e) => e.id).sort());
+  });
+
+  it('R10.1 obtenerEventos falla si DynamoDB sigue sin procesar claves tras el máximo de intentos', async () => {
+    const e = nuevoEvento();
+    await repo.crearEvento(e);
+    let llamadas = 0;
+    const docSaturado = {
+      send: async (comando: unknown) => {
+        if (!(comando instanceof BatchGetCommand)) return doc.send(comando as BatchGetCommand);
+        llamadas += 1;
+        return { Responses: { [config.tabla]: [] }, UnprocessedKeys: comando.input.RequestItems };
+      },
+    } as unknown as DynamoDBDocumentClient;
+    const repoSaturado = new RepositorioDynamo(docSaturado, config.tabla, async () => undefined);
+
+    await expect(repoSaturado.obtenerEventos([e.id])).rejects.toThrow(/sin procesar/);
+    expect(llamadas).toBe(MAX_INTENTOS_BATCH_GET);
   });
 
   it('R9.1 reservar en un evento inexistente da CONDICION_EVENTO sin crear la reserva', async () => {

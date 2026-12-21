@@ -16,6 +16,7 @@ import type { Dependencias, Entorno } from './contexto';
 import { hashSub, RUTA_NO_ENCONTRADA } from './log';
 import { cuentaJson } from './presentacion';
 import { rutasEventos } from './rutas/eventos';
+import { rutasMisReservas } from './rutas/misReservas';
 
 export type { Dependencias } from './contexto';
 
@@ -122,6 +123,7 @@ export function createApp(deps: Dependencias): Hono<Entorno> {
   // Rutas protegidas.
   app.get('/yo', (c) => c.json(cuentaJson(c.var.cuenta)));
   rutasEventos(app, deps);
+  rutasMisReservas(app, deps);
 
   return app;
 }

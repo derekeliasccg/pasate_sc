@@ -7,8 +7,10 @@ import {
   type Club,
   type CuentaAutorizada,
   type Elegibilidad,
+  type Evento,
   type Motivo,
   type RegistroCuenta,
+  type Reserva,
   type TipoReserva,
 } from '@pasate/core';
 import type { EventoConCupos } from './repositorio/tipos';
@@ -85,6 +87,38 @@ export function eventoJson(e: EventoConCupos, { conEnlace, club, elegibilidad }:
     universidadAnfitriona: e.universidadAnfitriona,
     esDemo: e.esDemo,
     elegibilidad,
+  };
+}
+
+/**
+ * Enlace_Acceso que recibe quien tiene Reserva en el evento (`puedeVerEnlace` es verdadero por la
+ * Reserva): solo si la Modalidad es Virtual o Hibrida (Req. 8.12, 10.1).
+ */
+export function enlaceParaReserva(e: Pick<Evento, 'modalidad' | 'enlaceAcceso'>): string | undefined {
+  return e.modalidad === 'PRESENCIAL' ? undefined : e.enlaceAcceso;
+}
+
+/**
+ * Reserva propia para Mis_Reservas (`GET /yo/reservas`, Req. 10.1): datos del evento para llegar
+ * (Sede, Instrucciones_Visitantes, Enlace_Acceso si aplica) y el estado de Asistencia.
+ */
+export function miReservaJson(r: Reserva, e: EventoConCupos, club: Club | null) {
+  const enlace = enlaceParaReserva(e);
+  return {
+    eventoId: e.id,
+    titulo: e.titulo,
+    inicio: e.inicio.toISOString(),
+    fin: e.fin.toISOString(),
+    modalidad: e.modalidad,
+    universidadAnfitriona: e.universidadAnfitriona,
+    club: club && club.id === e.clubId ? clubResumenJson(club) : null,
+    ...(e.sede ? { sede: { campus: e.sede.campus, lugar: e.sede.lugar } } : {}),
+    instrucciones: e.instrucciones,
+    ...(enlace !== undefined ? { enlaceAcceso: enlace } : {}),
+    tipo: r.tipo,
+    creadaEn: r.creadaEn.toISOString(),
+    asistencia: r.asistenciaEn ? r.asistenciaEn.toISOString() : null,
+    esDemo: e.esDemo,
   };
 }
 

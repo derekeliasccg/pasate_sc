@@ -1,4 +1,5 @@
 import {
+  BatchGetCommand,
   GetCommand,
   PutCommand,
   QueryCommand,
@@ -42,11 +43,24 @@ interface MotivoCancelacion {
   Code?: string;
 }
 
+/** Máximo de claves por `BatchGetItem` que admite DynamoDB. */
+export const LOTE_BATCH_GET = 100;
+/** Llamadas por lote antes de rendirse si DynamoDB sigue devolviendo `UnprocessedKeys`. */
+export const MAX_INTENTOS_BATCH_GET = 5;
+
+/** Espera exponencial con variación aleatoria antes de reenviar `UnprocessedKeys`: 25–50, 50–100, 100–200… ms. */
+function esperarUnprocessed(intento: number): Promise<void> {
+  const base = 25 * 2 ** (intento - 1);
+  return new Promise((resolve) => setTimeout(resolve, base + Math.floor(Math.random() * base)));
+}
+
 /** Repositorio sobre la tabla única de DynamoDB (o DynamoDB Local). */
 export class RepositorioDynamo implements Repositorio, RepositorioCredLocal {
   constructor(
     private readonly doc: DynamoDBDocumentClient,
     private readonly tabla: string,
+    /** Espera antes de reenviar `UnprocessedKeys`; las pruebas inyectan una que no espera. */
+    private readonly esperarReintentoLote: (intento: number) => Promise<void> = esperarUnprocessed,
   ) {}
 
   /** Solo lo usa la Identidad_Local; en AWS no existen ítems `LOCALAUTH#`. */
@@ -133,6 +147,46 @@ export class RepositorioDynamo implements Repositorio, RepositorioCredLocal {
       inicio = r.LastEvaluatedKey;
     } while (inicio);
     return ids;
+  }
+
+  async listarReservasDeEstudiante(sub: string): Promise<Reserva[]> {
+    // GSI2 `USER#sub` solo contiene Reservas, ordenadas por GSI2SK `<inicioISO>#<eventoId>`.
+    // El índice proyecta todos los atributos, así que la Reserva sale completa sin otra lectura.
+    const reservas: Reserva[] = [];
+    let inicio: Record<string, unknown> | undefined;
+    do {
+      const r = await this.doc.send(
+        new QueryCommand({
+          TableName: this.tabla,
+          IndexName: INDICE_GSI2,
+          KeyConditionExpression: 'GSI2PK = :pk',
+          ExpressionAttributeValues: { ':pk': `USER#${sub}` },
+          ScanIndexForward: true,
+          ExclusiveStartKey: inicio,
+        }),
+      );
+      for (const item of r.Items ?? []) reservas.push(itemAReserva(item as ItemReserva));
+      inicio = r.LastEvaluatedKey;
+    } while (inicio);
+    return reservas;
+  }
+
+  async obtenerEventos(ids: readonly string[]): Promise<EventoConCupos[]> {
+    const unicos = [...new Set(ids)];
+    const eventos: EventoConCupos[] = [];
+    for (let i = 0; i < unicos.length; i += LOTE_BATCH_GET) {
+      let pendientes: Record<string, unknown>[] = unicos.slice(i, i + LOTE_BATCH_GET).map((id) => clave.evento(id));
+      for (let intento = 1; pendientes.length > 0; intento++) {
+        if (intento > MAX_INTENTOS_BATCH_GET) {
+          throw new Error(`BatchGetItem dejó ${pendientes.length} claves sin procesar tras ${MAX_INTENTOS_BATCH_GET} intentos.`);
+        }
+        if (intento > 1) await this.esperarReintentoLote(intento - 1);
+        const r = await this.doc.send(new BatchGetCommand({ RequestItems: { [this.tabla]: { Keys: pendientes } } }));
+        for (const item of r.Responses?.[this.tabla] ?? []) eventos.push(itemAEvento(item as ItemEvento));
+        pendientes = r.UnprocessedKeys?.[this.tabla]?.Keys ?? [];
+      }
+    }
+    return eventos;
   }
 
   async reservar(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): Promise<ResultadoReserva> {

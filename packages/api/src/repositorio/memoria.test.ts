@@ -74,6 +74,24 @@ describe('RepositorioMemoria', () => {
     expect(await repo.obtenerEvento(e.id)).toMatchObject({ reservasExternas: 0 });
   });
 
+  it('R10.2 listarReservasDeEstudiante y obtenerEventos replican GSI2 y BatchGetItem', async () => {
+    const repo = new RepositorioMemoria();
+    const tarde = nuevoEvento({ inicio: new Date('2026-12-28T15:00:00.000Z'), fin: new Date('2026-12-28T17:00:00.000Z') });
+    const temprano = nuevoEvento();
+    await repo.crearEvento(tarde);
+    await repo.crearEvento(temprano);
+    const est = estudiante('UG');
+    const otro = estudiante('UCSG');
+    expect((await repo.reservar(tarde, est, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.reservar(temprano, est, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.reservar(tarde, otro, 'EXTERNA', AHORA)).ok).toBe(false);
+
+    expect((await repo.listarReservasDeEstudiante(est.sub)).map((r) => r.eventoId)).toEqual([temprano.id, tarde.id]);
+    expect(await repo.listarReservasDeEstudiante(otro.sub)).toEqual([]);
+    const leidos = await repo.obtenerEventos([tarde.id, tarde.id, 'no-existe', temprano.id]);
+    expect(leidos.map((e) => e.id)).toEqual([tarde.id, temprano.id]);
+  });
+
   it('R9.4 los valores devueltos son copias: modificarlos no cambia el estado guardado', async () => {
     const repo = new RepositorioMemoria();
     const e = nuevoEvento();

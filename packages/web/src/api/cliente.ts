@@ -2,7 +2,7 @@
 // avisa a los suscriptores cuando la API responde 401 (la Sesion se limpia y se vuelve a /ingresar).
 import type { ClienteAuth } from '../auth/tipos';
 import { fetchGlobal, pedirJson, type FuncionFetch, type Resultado } from './http';
-import type { CuentaApi, EventoApi, ReservaCreadaApi } from './tipos';
+import type { CuentaApi, EventoApi, MiReservaApi, ReservaCreadaApi } from './tipos';
 
 export interface ClienteApi {
   pedir<T>(metodo: 'GET' | 'POST' | 'PUT', ruta: string, cuerpo?: unknown): Promise<Resultado<T>>;
@@ -11,6 +11,7 @@ export interface ClienteApi {
   obtenerEvento(id: string): Promise<Resultado<{ evento: EventoApi }>>;
   publicarEvento(datos: unknown): Promise<Resultado<{ evento: EventoApi }>>;
   reservar(eventoId: string): Promise<Resultado<ReservaCreadaApi>>;
+  listarMisReservas(): Promise<Resultado<{ reservas: MiReservaApi[] }>>;
   /** Registra una función que se llama ante cualquier 401. Devuelve la función para anular el registro. */
   alNoAutenticado(fn: () => void): () => void;
 }
@@ -47,6 +48,7 @@ export function crearClienteApi({ baseUrl, auth, fetch = fetchGlobal }: Opciones
     obtenerEvento: (eventoId) => pedir<{ evento: EventoApi }>('GET', `/eventos/${id(eventoId)}`),
     publicarEvento: (datos) => pedir<{ evento: EventoApi }>('POST', '/eventos', datos),
     reservar: (eventoId) => pedir<ReservaCreadaApi>('POST', `/eventos/${id(eventoId)}/reservas`),
+    listarMisReservas: () => pedir<{ reservas: MiReservaApi[] }>('GET', '/yo/reservas'),
     alNoAutenticado(fn) {
       oyentes.add(fn);
       return () => oyentes.delete(fn);

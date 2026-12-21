@@ -97,6 +97,22 @@ export class RepositorioMemoria implements Repositorio, RepositorioCredLocal {
     return [...this.reservas.values()].filter((r) => r.sub === sub).map((r) => r.eventoId);
   }
 
+  async listarReservasDeEstudiante(sub: string): Promise<Reserva[]> {
+    // Mismo orden que GSI2SK `<inicioISO>#<eventoId>`; si el evento ya no existe, va al principio.
+    const inicio = (r: Reserva) => this.eventos.get(r.eventoId)?.inicio.getTime() ?? 0;
+    return [...this.reservas.values()]
+      .filter((r) => r.sub === sub)
+      .sort((a, b) => inicio(a) - inicio(b) || a.eventoId.localeCompare(b.eventoId))
+      .map(copia);
+  }
+
+  async obtenerEventos(ids: readonly string[]): Promise<EventoConCupos[]> {
+    return [...new Set(ids)].flatMap((id) => {
+      const e = this.eventos.get(id);
+      return e ? [copia(e)] : [];
+    });
+  }
+
   async reservar(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): Promise<ResultadoReserva> {
     if (this.antesDeReservar?.({ evento: e, cuenta: c, tipo, ahora }) === 'CONFLICTO') {
       return { ok: false, causa: 'CONFLICTO' };

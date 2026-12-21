@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { CuentaApi, EventoApi } from './api/tipos';
+import type { CuentaApi, EventoApi, MiReservaApi } from './api/tipos';
 import { crearFetchFalso, ESTUDIANTE_UG, EVENTO_PUBLICO, ORGANIZADOR_ESPOL, renderizarApp, respuestaJson } from './prueba/apoyo';
 
 async function menuPrincipal(): Promise<string[]> {
@@ -492,5 +492,100 @@ describe('Publicar evento', () => {
     expect(cuerpo).toMatchObject({ fecha: '2030-01-10', horaInicio: '10:00', aforo: 20, cupoExterno: 5, politica: 'PUBLICO_GENERAL' });
     expect(cuerpo).not.toHaveProperty('clubId');
     expect(cuerpo).not.toHaveProperty('universidadAnfitriona');
+  });
+});
+
+describe('Mis reservas', () => {
+  const PRESENCIAL: MiReservaApi = {
+    eventoId: EVENTO_PUBLICO.id,
+    titulo: EVENTO_PUBLICO.titulo,
+    inicio: EVENTO_PUBLICO.inicio,
+    fin: EVENTO_PUBLICO.fin,
+    modalidad: 'PRESENCIAL',
+    universidadAnfitriona: 'ESPOL',
+    club: EVENTO_PUBLICO.club,
+    sede: { campus: 'Campus Prosperina', lugar: 'Edificio 11, aula 201' },
+    instrucciones: 'Ingresa por la garita principal con tu cédula.',
+    tipo: 'EXTERNA',
+    creadaEn: '2029-12-01T12:00:00.000Z',
+    asistencia: '2030-01-10T15:30:00.000Z',
+    esDemo: true,
+  };
+  const VIRTUAL: MiReservaApi = {
+    ...PRESENCIAL,
+    eventoId: 'evt-2',
+    titulo: 'Charla virtual de datos abiertos',
+    inicio: '2030-01-12T20:00:00.000Z',
+    fin: '2030-01-12T21:00:00.000Z',
+    modalidad: 'VIRTUAL',
+    universidadAnfitriona: 'UCSG',
+    club: { id: 'demo-club-ucsg', nombre: 'Asociación de Datos Ficticia', tipo: 'ASOCIACION' },
+    sede: undefined,
+    instrucciones: 'Conéctate 5 minutos antes.',
+    enlaceAcceso: 'https://example.com/sala-demo',
+    asistencia: null,
+  };
+
+  const fetchMisReservas = (reservas: MiReservaApi[]) =>
+    crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/yo/reservas': () => respuestaJson(200, { reservas }),
+    });
+
+  it('R10.1 muestra cada reserva con fecha en Guayaquil, anfitriona, sede, instrucciones, enlace y asistencia', async () => {
+    renderizarApp('/mis-reservas', { fetch: fetchMisReservas([PRESENCIAL, VIRTUAL]), token: 'tok' });
+
+    const enlace = await screen.findByRole('link', { name: PRESENCIAL.titulo });
+    expect(enlace.getAttribute('href')).toBe(`/eventos/${PRESENCIAL.eventoId}`);
+    const presencial = enlace.closest('li') as HTMLElement;
+    expect(within(presencial).getByText('ESPOL · Club de Robótica Ficticio')).toBeTruthy();
+    // 15:00 UTC = 10:00 en Guayaquil (UTC-5).
+    expect(within(presencial).getByText(/jue 10 ene 2030, 10:00 – 12:00/)).toBeTruthy();
+    expect(within(presencial).getByText('Campus Prosperina · Edificio 11, aula 201')).toBeTruthy();
+    expect(within(presencial).getByText(PRESENCIAL.instrucciones)).toBeTruthy();
+    expect(within(presencial).getByText('Asistencia registrada')).toBeTruthy();
+    expect(within(presencial).queryByText('Enlace de acceso')).toBeNull();
+
+    const virtual = screen.getByRole('link', { name: VIRTUAL.titulo }).closest('li') as HTMLElement;
+    expect(within(virtual).getByText('UCSG · Asociación de Datos Ficticia')).toBeTruthy();
+    expect(within(virtual).getByText(/sáb 12 ene 2030, 15:00 – 16:00/)).toBeTruthy();
+    expect(within(virtual).getByRole('link', { name: 'https://example.com/sala-demo' })).toBeTruthy();
+    expect(within(virtual).getByText(VIRTUAL.instrucciones)).toBeTruthy();
+    expect(within(virtual).getByText('Pendiente')).toBeTruthy();
+    expect(within(virtual).queryByText('Sede')).toBeNull();
+  });
+
+  it('R14.4 sin reservas muestra un estado vacío con enlace al catálogo', async () => {
+    renderizarApp('/mis-reservas', { fetch: fetchMisReservas([]), token: 'tok' });
+
+    expect(await screen.findByText('Aún no tienes reservas.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Explorar el catálogo' }).getAttribute('href')).toBe('/catalogo');
+  });
+
+  it('R14.5 si la API falla muestra el error y Reintentar vuelve a pedir las reservas', async () => {
+    const usuario = userEvent.setup();
+    let n = 0;
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/yo/reservas': () =>
+        n++ === 0
+          ? respuestaJson(500, { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.', idSolicitud: 'id-500' })
+          : respuestaJson(200, { reservas: [PRESENCIAL] }),
+    });
+    renderizarApp('/mis-reservas', { fetch, token: 'tok' });
+
+    const aviso = await screen.findByRole('alert');
+    expect(aviso.textContent).toMatch(/Ocurrió un error inesperado/);
+    await usuario.click(within(aviso).getByRole('button', { name: 'Reintentar' }));
+
+    expect(await screen.findByRole('link', { name: PRESENCIAL.titulo })).toBeTruthy();
+  });
+
+  it('R1.10 un Organizador que abre Mis reservas ve un aviso de acceso no permitido sin pedir reservas', async () => {
+    const fetch = fetchConCuenta(ORGANIZADOR_ESPOL);
+    renderizarApp('/mis-reservas', { fetch, token: 'tok' });
+
+    expect(await screen.findByRole('heading', { name: 'Acceso no permitido' })).toBeTruthy();
+    expect(fetch.llamadas.some((l) => l.url === '/api/yo/reservas')).toBe(false);
   });
 });

@@ -78,3 +78,24 @@ export interface ReservaCreadaApi {
   instrucciones: string;
   enlaceAcceso?: string;
 }
+
+/**
+ * Reserva propia de `GET /yo/reservas` (Mis_Reservas, Req. 10.1). `enlaceAcceso` solo viene en
+ * eventos Virtuales o Híbridos; `asistencia` es la fecha de la marca en ISO o `null` si falta.
+ */
+export interface MiReservaApi {
+  eventoId: string;
+  titulo: string;
+  inicio: string;
+  fin: string;
+  modalidad: Modalidad;
+  universidadAnfitriona: Universidad;
+  club: ClubResumenApi | null;
+  sede?: SedeApi;
+  instrucciones: string;
+  enlaceAcceso?: string;
+  tipo: TipoReserva;
+  creadaEn: string;
+  asistencia: string | null;
+  esDemo: boolean;
+}

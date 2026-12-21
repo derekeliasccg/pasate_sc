@@ -5,6 +5,7 @@ import { NoEncontrada, Proximamente, RutaProtegida, SoloRol } from './componente
 import { Catalogo } from './pantallas/Catalogo';
 import { FichaEvento } from './pantallas/FichaEvento';
 import { Ingresar } from './pantallas/Ingresar';
+import { MisReservas } from './pantallas/MisReservas';
 import { PublicarEvento } from './pantallas/PublicarEvento';
 
 export function RutasApp() {
@@ -19,7 +20,7 @@ export function RutasApp() {
           path="/mis-reservas"
           element={
             <SoloRol rol="ESTUDIANTE">
-              <Proximamente titulo="Mis reservas" />
+              <MisReservas />
             </SoloRol>
           }
         />

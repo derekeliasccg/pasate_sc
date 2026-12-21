@@ -1,7 +1,7 @@
 // Textos de presentación. Las fechas se muestran siempre en Zona_Horaria_Guayaquil con las
 // funciones de `@pasate/core` (Req. 15.4).
 import { formatearFechaHora, partesLocales, type Modalidad, type Politica, type Universidad } from '@pasate/core';
-import type { EventoApi } from './api/tipos';
+import type { EventoApi, SedeApi } from './api/tipos';
 
 export const TEXTO_MODALIDAD: Readonly<Record<Modalidad, string>> = {
   PRESENCIAL: 'Presencial',
@@ -19,6 +19,9 @@ function lista(universidades: readonly Universidad[]): string {
   if (universidades.length <= 1) return universidades.join('');
   return `${universidades.slice(0, -1).join(', ')} y ${universidades[universidades.length - 1]}`;
 }
+
+/** Sede como `Campus · Lugar`, sin separadores sobrantes si falta una parte. */
+export const textoSede = (s: SedeApi) => [s.campus, s.lugar].filter((t) => t !== '').join(' · ');
 
 /** Nombre del Club_Anfitrion para tarjetas y fichas; nunca muestra el ID interno (Req. 7.3, 7.5). */
 export function nombreClub(e: Pick<EventoApi, 'club'>): string {

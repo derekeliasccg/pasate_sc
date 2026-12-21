@@ -202,6 +202,7 @@ describe('Autenticación de rutas protegidas', () => {
     ['/eventos/cualquiera'],
     ['/eventos', json(formularioEvento())],
     ['/eventos/cualquiera/reservas', json({})],
+    ['/yo/reservas'],
   ];
 
   it('R1.11 responde 401 sin token y sin datos del recurso', async () => {
@@ -925,5 +926,119 @@ describe('Campos del cliente ignorados', () => {
     expect(res.status).toBe(201);
     const { evento: creado } = (await res.json()) as { evento: { id: string } };
     expect(repo.eventos.get(creado.id)).toMatchObject({ clubId: clubUg.id, universidadAnfitriona: 'UG' });
+  });
+});
+
+describe('Mis reservas', () => {
+  interface MiReserva {
+    eventoId: string;
+    enlaceAcceso?: string;
+    asistencia: string | null;
+    [clave: string]: unknown;
+  }
+
+  async function misReservas(token: string, init: RequestInit = {}) {
+    const res = await app.request('/yo/reservas', conToken(token, init));
+    return { estado: res.status, cuerpo: (await res.json()) as { reservas: MiReserva[]; codigo?: string } };
+  }
+
+  it('R10.2 R10.1 devuelve solo las reservas de la Sesion, ordenadas por inicio y con los datos de acceso', async () => {
+    const tarde = evento({ inicio: new Date('2026-12-26T15:00:00.000Z'), fin: new Date('2026-12-26T17:00:00.000Z') });
+    const temprano = evento({
+      inicio: new Date('2026-12-22T15:00:00.000Z'),
+      fin: new Date('2026-12-22T17:00:00.000Z'),
+      clubId: clubUg.id,
+      universidadAnfitriona: 'UG',
+    });
+    const ajeno = evento();
+    await Promise.all([tarde, temprano, ajeno].map((e) => repo.crearEvento(e)));
+    const [tokUg, tokUcsg, tokEspol] = await Promise.all([login(personas.estUg), login(personas.estUcsg), login(personas.estEspol)]);
+    for (const [token, id] of [
+      [tokUg, tarde.id],
+      [tokUg, temprano.id],
+      [tokUcsg, tarde.id],
+      [tokUcsg, ajeno.id],
+      [tokEspol, temprano.id],
+    ] as const) {
+      expect((await reservarComo(token, id)).estado).toBe(201);
+    }
+
+    // El `sub` de otro estudiante en la consulta o las cabeceras no cambia de quién son las reservas (R1.6).
+    const otro = personas.estUcsg.cuenta.sub;
+    const res = await app.request(`/yo/reservas?sub=${otro}`, { headers: { authorization: `Bearer ${tokUg}`, 'x-sub': otro } });
+    expect(res.status).toBe(200);
+    const { reservas } = (await res.json()) as { reservas: MiReserva[] };
+    expect(reservas.map((r) => r.eventoId)).toEqual([temprano.id, tarde.id]);
+    expect(reservas[0]).toEqual({
+      eventoId: temprano.id,
+      titulo: temprano.titulo,
+      inicio: '2026-12-22T15:00:00.000Z',
+      fin: '2026-12-22T17:00:00.000Z',
+      modalidad: 'PRESENCIAL',
+      universidadAnfitriona: 'UG',
+      club: { id: clubUg.id, nombre: clubUg.nombre, tipo: 'RAMA' },
+      sede: { campus: 'Campus Prueba', lugar: 'Aula 101' },
+      instrucciones: temprano.instrucciones,
+      tipo: 'INTERNA',
+      creadaEn: INICIO.toISOString(),
+      asistencia: null,
+      esDemo: true,
+    });
+    expect(reservas[1]).toMatchObject({ tipo: 'EXTERNA', club: { id: clubEspol.id } });
+
+    expect((await misReservas(tokUcsg)).cuerpo.reservas.map((r) => r.eventoId).sort()).toEqual([tarde.id, ajeno.id].sort());
+    expect((await misReservas(tokEspol)).cuerpo.reservas.map((r) => r.eventoId)).toEqual([temprano.id]);
+  });
+
+  it('R10.1 el Enlace_Acceso solo va en reservas virtuales o híbridas, y la Asistencia muestra su fecha', async () => {
+    const ENLACE = 'https://reunion.demo.test/sala';
+    const virtual = evento({ modalidad: 'VIRTUAL', sede: undefined, enlaceAcceso: ENLACE });
+    const hibrido = evento({ modalidad: 'HIBRIDA', enlaceAcceso: `${ENLACE}-hibrida`, inicio: new Date('2026-12-24T15:00:00.000Z'), fin: new Date('2026-12-24T17:00:00.000Z') });
+    // Un enlace guardado en un evento presencial no se entrega.
+    const presencial = evento({ enlaceAcceso: `${ENLACE}-presencial`, inicio: new Date('2026-12-25T15:00:00.000Z'), fin: new Date('2026-12-25T17:00:00.000Z') });
+    await Promise.all([virtual, hibrido, presencial].map((e) => repo.crearEvento(e)));
+    const token = await login(personas.estUg);
+    for (const e of [virtual, hibrido, presencial]) expect((await reservarComo(token, e.id)).estado).toBe(201);
+    const marca = new Date('2026-12-24T16:00:00.000Z');
+    repo.reservas.get(claveReservaMemoria(hibrido.id, personas.estUg.cuenta.sub))!.asistenciaEn = marca;
+
+    const { estado, cuerpo } = await misReservas(token);
+    expect(estado).toBe(200);
+    const [rv, rh, rp] = cuerpo.reservas;
+    expect(rv).toMatchObject({ eventoId: virtual.id, enlaceAcceso: ENLACE, asistencia: null });
+    expect(rv).not.toHaveProperty('sede');
+    expect(rh).toMatchObject({ eventoId: hibrido.id, enlaceAcceso: `${ENLACE}-hibrida`, asistencia: marca.toISOString() });
+    expect(rp).toMatchObject({ eventoId: presencial.id, asistencia: null });
+    expect(rp).not.toHaveProperty('enlaceAcceso');
+  });
+
+  it('R10.2 omite la reserva cuyo evento ya no existe sin fallar', async () => {
+    const queda = evento();
+    const borrado = evento();
+    await Promise.all([queda, borrado].map((e) => repo.crearEvento(e)));
+    const token = await login(personas.estUg);
+    expect((await reservarComo(token, queda.id)).estado).toBe(201);
+    expect((await reservarComo(token, borrado.id)).estado).toBe(201);
+    repo.eventos.delete(borrado.id);
+
+    const { estado, cuerpo } = await misReservas(token);
+    expect(estado).toBe(200);
+    expect(cuerpo.reservas.map((r) => r.eventoId)).toEqual([queda.id]);
+  });
+
+  it('R10.2 un estudiante sin reservas recibe una lista vacía', async () => {
+    const { estado, cuerpo } = await misReservas(await login(personas.estUcsg));
+    expect(estado).toBe(200);
+    expect(cuerpo).toEqual({ reservas: [] });
+  });
+
+  it('R10.2 un organizador recibe 403 PROHIBIDO aunque se declare estudiante', async () => {
+    const res = await app.request('/yo/reservas?rol=ESTUDIANTE', {
+      headers: { authorization: `Bearer ${await login(personas.orgEspol)}`, 'x-rol': 'ESTUDIANTE' },
+    });
+    expect(res.status).toBe(403);
+    const cuerpo = (await res.json()) as Record<string, unknown>;
+    expect(cuerpo.codigo).toBe('PROHIBIDO');
+    expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'idSolicitud', 'mensaje']);
   });
 });

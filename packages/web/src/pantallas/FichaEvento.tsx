@@ -7,13 +7,11 @@
 import { Fragment, useCallback, useEffect, useId, useState } from 'react';
 import { useParams } from 'react-router';
 import type { ErrorCliente } from '../api/http';
-import type { EventoApi, ReservaCreadaApi, SedeApi } from '../api/tipos';
+import type { EventoApi, ReservaCreadaApi } from '../api/tipos';
 import { EtiquetaElegibilidad } from '../componentes/EtiquetaElegibilidad';
 import { AvisoError, Cargando } from '../componentes/Rutas';
-import { cuposVisibles, fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoPolitica } from '../formato';
+import { cuposVisibles, fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoPolitica, textoSede } from '../formato';
 import { useCuenta, useServicios } from '../sesion/Sesion';
-
-const textoSede = (s: SedeApi) => [s.campus, s.lugar].filter((t) => t !== '').join(' · ');
 
 export function FichaEvento() {
   const { id = '' } = useParams();
