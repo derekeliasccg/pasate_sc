@@ -10,7 +10,9 @@
     "./config": "./src/repositorio/config.ts",
     "./dynamo": "./src/repositorio/dynamo.ts",
     "./hashLocal": "./src/identidad/hashLocal.ts",
-    "./app": "./src/app.ts"
+    "./app": "./src/app.ts",
+    "./identidadLocal": "./src/identidad/local.ts",
+    "./log": "./src/log.ts"
   },
   "scripts": {
     "dev": "tsx --env-file-if-exists=../../.env src/local.ts",

@@ -10,6 +10,7 @@
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1194.0",
     "@aws-sdk/lib-dynamodb": "^3.1194.0",
+    "@hono/node-server": "^2.1.13",
     "@pasate/api": "^0.1.0",
     "@pasate/core": "^0.1.0"
   }
