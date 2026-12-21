@@ -6,6 +6,42 @@
         "executionId": "84a8b678-4aad-4452-ae07-14ad254ce1fc",
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797817751465
+      },
+      {
+        "executionId": "84a8b678-4aad-4452-ae07-14ad254ce1fc",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797818340496
+      }
+    ],
+    "1.2 Implementar el núcleo mínimo de `@pasate/core`": [
+      {
+        "executionId": "84a8b678-4aad-4452-ae07-14ad254ce1fc",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797818361341
+      },
+      {
+        "executionId": "84a8b678-4aad-4452-ae07-14ad254ce1fc",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797818706018
+      }
+    ],
+    "1.3 Implementar el repositorio DynamoDB y la tabla local": [
+      {
+        "executionId": "84a8b678-4aad-4452-ae07-14ad254ce1fc",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797818729186
+      },
+      {
+        "executionId": "84a8b678-4aad-4452-ae07-14ad254ce1fc",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797819807400
+      }
+    ],
+    "1.4 Crear el dataset demo, el seed local y el reset local": [
+      {
+        "executionId": "84a8b678-4aad-4452-ae07-14ad254ce1fc",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797819835515
       }
     ]
   }

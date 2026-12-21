@@ -17,19 +17,19 @@ Reglas de ejecución:
 ### Fase 1: Recorrido mínimo con datos demo
 
 - [ ] 1. Recorrido mínimo: publicar un evento y reservarlo de extremo a extremo en local
-  - [-] 1.1 Inicializar el repositorio y el monorepo
+  - [x] 1.1 Inicializar el repositorio y el monorepo
     - Ejecutar `git init` dentro de la carpeta del proyecto y crear un `.gitignore` para `node_modules`, `dist`, `cdk.out` y `.env*` (excepto `.env.example`)
     - Crear el `package.json` raíz con workspaces `packages/core`, `packages/api`, `packages/web`, `infra` y `scripts`, más `tsconfig.base.json` y `vitest.workspace.ts`
     - Crear `docker-compose.yml` con `amazon/dynamodb-local` en el puerto 8000
     - Crear `.env.example` con marcadores: `PASATE_ENTORNO`, `PASATE_IDENTIDAD`, `PASATE_DEMO_PASSWORD`, `DYNAMO_ENDPOINT`, `PASATE_TABLA`, `PASATE_TOPE_REGISTROS`, `VITE_MODO_IDENTIDAD`, `VITE_API_URL`
     - Crear `AGENTS.md` y `.kiro/steering/pasate.md` con el stack, los comandos, las convenciones, las reglas de seguridad y el protocolo Kiro ↔ Codex, además de `docs/reviews/.gitkeep`
     - _Requirements: 16.1, 17.4, 17.5_
-  - [ ] 1.2 Implementar el núcleo mínimo de `@pasate/core`
+  - [x] 1.2 Implementar el núcleo mínimo de `@pasate/core`
     - Crear `tipos.ts`, `tiempo.ts` (`instanteDesdeLocal`, `partesLocales`, `formatearFechaHora` con UTC-5 fijo) y `capacidad.ts` (`cupoInterno`, `capacidadDeBolsa`)
     - Crear `validacion.ts` con `EsquemaEventoNuevo` (zod, `.strip()`) y todas las reglas de campo, más `aErroresDeCampo`
     - Crear `errores.ts` con `ErrorPasate` y `aRespuestaError` (`codigo`, `mensaje`, `idSolicitud`, `campos`; 500 `ERROR_INTERNO` sin traza)
     - _Requirements: 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11, 6.12, 6.13, 6.14, 6.15, 6.16, 6.17, 20.1, 20.2, 20.4_
-  - [ ] 1.3 Implementar el repositorio DynamoDB y la tabla local
+  - [x] 1.3 Implementar el repositorio DynamoDB y la tabla local
     - Crear `scripts/crear-tabla-local.ts` con la tabla `Pasate` (`PK`/`SK`, GSI1, GSI2) en DynamoDB Local
     - Implementar en `packages/api/src/repositorio/dynamo.ts` (SDK v3, `DynamoDBDocumentClient`) los métodos `obtenerCuenta`, `obtenerClub`, `crearEvento`, `obtenerEvento`, `listarEventos` y `reservar`
     - `reservar` usa `TransactWriteItems` con el `Put` condicionado por `attribute_not_exists(PK)` y el `Update` del contador de la bolsa condicionado por `contador < capacidad AND inicio > ahora`
