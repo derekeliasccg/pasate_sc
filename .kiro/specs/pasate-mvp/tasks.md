@@ -34,7 +34,7 @@ Reglas de ejecución:
     - Implementar en `packages/api/src/repositorio/dynamo.ts` (SDK v3, `DynamoDBDocumentClient`) los métodos `obtenerCuenta`, `obtenerClub`, `crearEvento`, `obtenerEvento`, `listarEventos` y `reservar`
     - `reservar` usa `TransactWriteItems` con el `Put` condicionado por `attribute_not_exists(PK)` y el `Update` del contador de la bolsa condicionado por `contador < capacidad AND inicio > ahora`
     - _Requirements: 8.13, 9.1_
-  - [ ] 1.4 Crear el dataset demo, el seed local y el reset local
+  - [x] 1.4 Crear el dataset demo, el seed local y el reset local
     - Crear `scripts/datos-demo.ts` con las 3 universidades, clubes de al menos 2 tipos, un organizador por club, 2 estudiantes por universidad y correos en los dominios demo, todo con `esDemo: true`
     - Incluir los eventos requeridos con fechas relativas a `ahora`: ESPOL Solo_Propia; ESPOL Invitadas con UG y exactamente 1 cupo externo libre; uno Publico_General; uno con el cupo externo agotado y cupo interno libre
     - Crear `scripts/seed.ts --destino local`, que escribe el dataset y los usuarios de la Identidad_Local con la contraseña de `PASATE_DEMO_PASSWORD`, y falla con un mensaje claro si la variable falta
