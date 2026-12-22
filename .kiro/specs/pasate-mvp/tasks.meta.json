@@ -15,6 +15,10 @@
     "3.8 Escribir la prueba de propiedad de campos del cliente ignorados": {
       "status": "passed",
       "lastRunTimestamp": 1797893955754
+    },
+    "5.2 Escribir la prueba de propiedad de coherencia de conteos": {
+      "status": "passed",
+      "lastRunTimestamp": 1797897273542
     }
   },
   "executionHistory": {
@@ -273,6 +277,42 @@
         "executionId": "37f9e997-c3f5-46a1-9c05-e5c8d72e59e0",
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797896961245
+      }
+    ],
+    "5.1 Implementar `conteos.ts` en el core": [
+      {
+        "executionId": "37f9e997-c3f5-46a1-9c05-e5c8d72e59e0",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797897006663
+      },
+      {
+        "executionId": "37f9e997-c3f5-46a1-9c05-e5c8d72e59e0",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797897185579
+      }
+    ],
+    "5.2 Escribir la prueba de propiedad de coherencia de conteos": [
+      {
+        "executionId": "37f9e997-c3f5-46a1-9c05-e5c8d72e59e0",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797897200611
+      },
+      {
+        "executionId": "37f9e997-c3f5-46a1-9c05-e5c8d72e59e0",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797897316057
+      }
+    ],
+    "5.4 Implementar las rutas del organizador": [
+      {
+        "executionId": "37f9e997-c3f5-46a1-9c05-e5c8d72e59e0",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797897338180
+      },
+      {
+        "executionId": "37f9e997-c3f5-46a1-9c05-e5c8d72e59e0",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797897909673
       }
     ]
   }

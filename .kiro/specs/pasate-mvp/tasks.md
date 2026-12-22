@@ -126,16 +126,16 @@ Reglas de ejecución:
 ### Fase 3: Asistencia y conteos
 
 - [ ] 5. Marca de asistencia y conteos del panel
-  - [ ] 5.1 Implementar `conteos.ts` en el core
+  - [x] 5.1 Implementar `conteos.ts` en el core
     - Crear `calcularConteosEvento`, `sumarConteos`, `particionarPorMomento` y `proyectarEstudianteParaOrganizador`
     - _Requirements: 3.9, 11.1, 11.2, 12.4, 12.5, 12.6, 12.7, 12.8_
-  - [ ] 5.2 Escribir la prueba de propiedad de coherencia de conteos
+  - [x] 5.2 Escribir la prueba de propiedad de coherencia de conteos
     - **Property 15: Los conteos del evento y del club son coherentes**
     - **Validates: Requirements 12.4, 12.5, 12.6, 12.7, 12.8**
   - [ ]* 5.3 Escribir la prueba de propiedad de proyección mínima
     - **Property 13: El organizador solo recibe datos mínimos del estudiante**
     - **Validates: Requirements 3.9, 11.2**
-  - [ ] 5.4 Implementar las rutas del organizador
+  - [x] 5.4 Implementar las rutas del organizador
     - `GET /club/eventos`: eventos próximos y pasados con conteos y el resumen del club
     - `GET /club/eventos/:id/reservas`: proyección mínima más conteos; 403 si el organizador es de otro club
     - `PUT /club/eventos/:id/reservas/:reservaId/asistencia`: `UpdateItem` condicionado; 200 `{ cambiado: false }` si ya estaba marcada; 403 para estudiantes y organizadores ajenos; 404 si la reserva es de otro evento
