@@ -207,7 +207,7 @@ Reglas de ejecución:
   - [x] 9.6 Implementar el `ClienteAuth` de Cognito en la web
     - `aws-amplify/auth` v6 con importación modular y `CookieStorage` (`secure`, `sameSite: 'strict'`); `signOut` revoca el Token_Refresco; configuración por variables `VITE_*` generadas desde las salidas de la pila
     - _Requirements: 1.1, 1.3, 1.12_
-  - [ ] 9.7 Crear los scripts de AWS
+  - [x] 9.7 Crear los scripts de AWS
     - `seed.ts --destino aws` (`AdminCreateUser` con `SUPPRESS` + `AdminSetUserPassword` permanente desde `PASATE_DEMO_PASSWORD`) y `reset.ts --destino aws`
     - `deploy-web.ts` (salidas → `.env.production` → build → zip → `create-deployment` → `PUT` → `start-deployment`)
     - `smoke.ts` (login con Cognito, reserva, verificación de conteos, medición de p95 con 50 solicitudes, código de salida y reset al final)

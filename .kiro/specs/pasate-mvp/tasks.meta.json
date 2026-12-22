@@ -504,6 +504,18 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797910546490
       }
+    ],
+    "9.7 Crear los scripts de AWS": [
+      {
+        "executionId": "a631ad0a-f284-4392-92be-492ffb93434c",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797910644048
+      },
+      {
+        "executionId": "a631ad0a-f284-4392-92be-492ffb93434c",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797911796849
+      }
     ]
   }
 }
