@@ -182,13 +182,13 @@ Reglas de ejecución:
 ### Fase 5: Despliegue en AWS
 
 - [ ] 9. Infraestructura CDK y despliegue
-  - [ ] 9.1 Implementar `dominios.ts` y los disparadores de Cognito
+  - [x] 9.1 Implementar `dominios.ts` y los disparadores de Cognito
     - Crear `universidadDeCorreo`, `DOMINIOS_PERMITIDOS` y `registroDesdeAutoRegistro`
     - `triggers/preRegistro.ts`: valida el dominio y el Tope_Registros, y aplica `autoConfirmUser` solo en `PreSignUp_SignUp`
     - `triggers/postConfirmacion.ts`: `Put` con `attribute_not_exists` más `ADD` al contador
     - Pruebas de ejemplo de ambos disparadores, incluido el tope en el límite
     - _Requirements: 2.2, 2.4, 2.5, 2.11, 2.13, 17.3, 18.8_
-  - [ ] 9.2 Escribir la prueba de propiedad de dominio y rol
+  - [x] 9.2 Escribir la prueba de propiedad de dominio y rol
     - **Property 2: El dominio del correo determina la Universidad y el registro siempre es Estudiante**
     - **Validates: Requirements 2.2, 2.5, 2.11, 17.3**
   - [ ] 9.3 Crear el handler de Lambda y el adaptador de identidad de API Gateway
