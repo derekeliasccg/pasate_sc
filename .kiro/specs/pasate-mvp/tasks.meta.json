@@ -361,6 +361,30 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797902962313
       }
+    ],
+    "7.1 Escribir pruebas de ejemplo de reglas y autorización (API con repositorio en memoria)": [
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797902987974
+      },
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797903308883
+      }
+    ],
+    "7.2 Escribir pruebas de integración de concurrencia contra DynamoDB Local": [
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797903329146
+      },
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797903897439
+      }
     ]
   }
 }

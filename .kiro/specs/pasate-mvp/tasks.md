@@ -154,12 +154,12 @@ Reglas de ejecución:
 ### Fase 4: Pruebas
 
 - [ ] 7. Suite de pruebas completa y repetible
-  - [ ] 7.1 Escribir pruebas de ejemplo de reglas y autorización (API con repositorio en memoria)
+  - [x] 7.1 Escribir pruebas de ejemplo de reglas y autorización (API con repositorio en memoria)
     - Al menos un caso por cada Motivo_Restriccion con su estado HTTP; 404 de evento inexistente
     - Un estudiante interno no consume el cupo externo
     - Un organizador de otro club no ve reservas ni marca asistencias
     - _Requirements: 8.10, 8.11, 18.2, 18.4, 18.7_
-  - [ ] 7.2 Escribir pruebas de integración de concurrencia contra DynamoDB Local
+  - [x] 7.2 Escribir pruebas de integración de concurrencia contra DynamoDB Local
     - N = 10 estudiantes distintos y K ∈ {1, 3} cupos restantes: exactamente min(N, K) reservas y el resto con cupos agotados
     - El mismo estudiante envía 5 solicitudes simultáneas: una sola reserva
     - Marcas de asistencia simultáneas: una sola marca
