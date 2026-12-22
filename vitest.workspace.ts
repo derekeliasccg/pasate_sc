@@ -58,6 +58,8 @@ export const proyectos = [
       root: './infra',
       include: ['test/**/*.test.ts'],
       environment: 'node',
+      // Cada síntesis de PasateStack tarda segundos con todos los workspaces en paralelo.
+      testTimeout: 60_000,
     },
   }),
   defineProject({

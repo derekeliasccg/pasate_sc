@@ -1,8 +1,9 @@
 // App de CDK de Pásate. Contexto: `entorno` (demo), `alertEmail` (obligatorio al desplegar con
 // `npm run deploy`, que pasa `exigirAlertEmail=true`) y `presupuestoUsd` (5).
 // Región fija us-east-1; la cuenta solo se fija si la CLI la conoce, así `cdk synth` no la busca.
-import { App, Tags } from 'aws-cdk-lib';
+import { App } from 'aws-cdk-lib';
 import { leerConfiguracion } from '../lib/configuracion';
+import { aplicarEtiquetas } from '../lib/etiquetas';
 import { PasateStack } from '../lib/pasate-stack';
 
 const app = new App();
@@ -24,5 +25,4 @@ new PasateStack(app, 'PasateStack', {
   presupuestoUsd: config.presupuestoUsd,
 });
 
-Tags.of(app).add('Proyecto', 'Pasate');
-Tags.of(app).add('Entorno', config.entorno);
+aplicarEtiquetas(app, config.entorno);
