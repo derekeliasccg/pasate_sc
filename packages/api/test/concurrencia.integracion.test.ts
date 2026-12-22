@@ -306,25 +306,35 @@ describe('Concurrencia de reservas por HTTP contra DynamoDB Local', () => {
     },
   );
 
-  it('R9.2 1 cupo interno libre y 10 internos simultáneos: exactamente 1 reserva y el resto CUPOS_INTERNOS_AGOTADOS', async () => {
-    const e = nuevoEvento({ aforo: 10, cupoExterno: 2 });
-    const capacidadInterna = 8;
-    const externasPrevias = 1;
-    await eventoConReservasPrevias(e, { internas: capacidadInterna - 1, externas: externasPrevias });
-    const estudiantes = await crearEstudiantes(['ESPOL'], N);
-    const desde = repo.causas.length;
+  it.each([{ K: 1 }, { K: 3 }])(
+    'R9.2 $K cupos internos libres y 10 internos simultáneos: exactamente $K reservas y el resto CUPOS_INTERNOS_AGOTADOS',
+    async ({ K }) => {
+      const e = nuevoEvento({ aforo: 10, cupoExterno: 2 });
+      const capacidadInterna = 8;
+      const externasPrevias = 1;
+      await eventoConReservasPrevias(e, { internas: capacidadInterna - K, externas: externasPrevias });
+      const previas = await particion(e.id);
+      const subsPrevios = new Set(previas.reservas.map((r) => r.sub as string));
+      const estudiantes = await crearEstudiantes(['ESPOL'], N);
+      const desde = repo.causas.length;
 
-    const respuestas = await Promise.all(estudiantes.map((s) => reservarHttp(e.id, s)));
-    registrarCausas('internos K=1', desde);
+      const respuestas = await Promise.all(estudiantes.map((s) => reservarHttp(e.id, s)));
+      registrarCausas(`internos K=${K}`, desde);
 
-    expect(resumen(respuestas)).toEqual({ '201 INTERNA': 1, '409 CUPOS_INTERNOS_AGOTADOS': N - 1 });
-    const { meta, reservas } = await particion(e.id);
-    expect(meta).toMatchObject({ reservasInternas: capacidadInterna, reservasExternas: externasPrevias });
-    expect(reservas.filter((r) => r.tipo === 'INTERNA')).toHaveLength(capacidadInterna);
-    expect(reservas.filter((r) => r.tipo === 'EXTERNA')).toHaveLength(externasPrevias);
-    const conReserva = new Set(reservas.map((r) => r.sub));
-    estudiantes.forEach((s, i) => expect(conReserva.has(s.sub)).toBe(respuestas[i]!.estado === 201));
-  });
+      expect(resumen(respuestas)).toEqual({ '201 INTERNA': K, '409 CUPOS_INTERNOS_AGOTADOS': N - K });
+      const { meta, reservas } = await particion(e.id);
+      expect(meta).toMatchObject({ reservasInternas: capacidadInterna, reservasExternas: externasPrevias });
+      expect(reservas.filter((r) => r.tipo === 'INTERNA')).toHaveLength(capacidadInterna);
+      expect(reservas.filter((r) => r.tipo === 'EXTERNA')).toHaveLength(externasPrevias);
+      // La reserva externa previa sigue intacta.
+      expect(reservas.filter((r) => r.tipo === 'EXTERNA')).toEqual(previas.reservas.filter((r) => r.tipo === 'EXTERNA'));
+      // Los ítems RES# nuevos son exactamente los de los ganadores (los que recibieron 201).
+      const ganadores = estudiantes.filter((_, i) => respuestas[i]!.estado === 201).map((s) => s.sub).sort();
+      const nuevos = reservas.map((r) => r.sub as string).filter((sub) => !subsPrevios.has(sub)).sort();
+      expect(nuevos).toEqual(ganadores);
+      expect(nuevos).toHaveLength(K);
+    },
+  );
 
   it('R9.3 el mismo estudiante envía 5 solicitudes simultáneas: una sola reserva y el resto YA_RESERVADO', async () => {
     const e = nuevoEvento({ cupoExterno: 4 });
