@@ -480,6 +480,30 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797909220578
       }
+    ],
+    "9.5 Escribir las pruebas de aserciones de CDK": [
+      {
+        "executionId": "a631ad0a-f284-4392-92be-492ffb93434c",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797909281124
+      },
+      {
+        "executionId": "a631ad0a-f284-4392-92be-492ffb93434c",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797909724193
+      }
+    ],
+    "9.6 Implementar el `ClienteAuth` de Cognito en la web": [
+      {
+        "executionId": "a631ad0a-f284-4392-92be-492ffb93434c",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797909750560
+      },
+      {
+        "executionId": "a631ad0a-f284-4392-92be-492ffb93434c",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797910546490
+      }
     ]
   }
 }

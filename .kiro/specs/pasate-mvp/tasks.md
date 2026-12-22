@@ -201,10 +201,10 @@ Reglas de ejecución:
     - Amplify `CfnApp` + `CfnBranch` con regla SPA y cabeceras de seguridad
     - Alarmas de 5xx y de errores con SNS por correo; `CfnBudget` con alerta al 80 %; etiquetas; salidas; `RemovalPolicy.DESTROY`
     - _Requirements: 1.1, 1.2, 1.13, 2.7, 2.10, 16.1, 16.2, 16.3, 16.4, 16.5, 16.6, 16.7, 16.8, 16.9, 16.11, 16.12, 16.13, 16.14, 16.15_
-  - [ ] 9.5 Escribir las pruebas de aserciones de CDK
+  - [x] 9.5 Escribir las pruebas de aserciones de CDK
     - Autorizador JWT, bajo demanda, retención de 14 días, IAM limitado por función, cliente sin secreto con revocación, CORS, cabeceras de Amplify, presupuesto, alarmas y etiquetas
     - _Requirements: 18.9_
-  - [ ] 9.6 Implementar el `ClienteAuth` de Cognito en la web
+  - [x] 9.6 Implementar el `ClienteAuth` de Cognito en la web
     - `aws-amplify/auth` v6 con importación modular y `CookieStorage` (`secure`, `sameSite: 'strict'`); `signOut` revoca el Token_Refresco; configuración por variables `VITE_*` generadas desde las salidas de la pila
     - _Requirements: 1.1, 1.3, 1.12_
   - [ ] 9.7 Crear los scripts de AWS
