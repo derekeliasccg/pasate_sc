@@ -65,6 +65,8 @@
 
 .cabecera-salir {
   order: 2;
+  padding-inline: var(--espacio-3);
+  font-size: var(--texto-sm);
 }
 
 @media (min-width: 640px) {
@@ -76,6 +78,8 @@
 
   .cabecera-salir {
     order: 3;
+    padding-inline: var(--espacio-4);
+    font-size: var(--texto-base);
   }
 }
 
@@ -113,7 +117,7 @@
 }
 
 .acceso-pie {
-  margin-top: var(--espacio-5);
+  margin: var(--espacio-5) auto 0;
   text-align: center;
 }
 

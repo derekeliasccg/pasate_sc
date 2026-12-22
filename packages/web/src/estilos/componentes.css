@@ -63,7 +63,8 @@
   color: var(--primario-texto);
 }
 
-.ui-boton-primario:hover:not(:disabled) {
+.ui-boton-primario:hover:not(:disabled),
+.ui-boton-primario:active:not(:disabled) {
   background: var(--primario-hover);
 }
 
@@ -73,7 +74,8 @@
   border-color: var(--marino);
 }
 
-.ui-boton-secundario:hover:not(:disabled) {
+.ui-boton-secundario:hover:not(:disabled),
+.ui-boton-secundario:active:not(:disabled) {
   background: var(--fondo-hundido);
 }
 
@@ -166,8 +168,6 @@
 }
 
 .ui-campo-error {
-  display: flex;
-  gap: var(--espacio-1);
   margin: 0;
   font-size: var(--texto-sm);
   font-weight: var(--peso-medio);
@@ -175,7 +175,7 @@
 }
 
 .ui-campo-error::before {
-  content: 'Error:';
+  content: 'Error: ';
   font-weight: var(--peso-semi);
 }
 
@@ -261,9 +261,15 @@
   transition: box-shadow var(--duracion) var(--salida), border-color var(--duracion) var(--salida);
 }
 
-.ui-tarjeta-interactiva:hover {
-  border-color: var(--borde-control);
-  box-shadow: var(--sombra-tarjeta);
+/* El realce al pasar el puntero solo en dispositivos con puntero: en táctiles se quedaría pegado. */
+@media (hover: hover) {
+  .ui-tarjeta-interactiva:hover {
+    border-color: var(--borde-control);
+    box-shadow: var(--sombra-tarjeta);
+  }
+}
+.ui-tarjeta-interactiva:active {
+  border-color: var(--marino);
 }
 
 li.ui-tarjeta {
@@ -465,15 +471,17 @@ li.ui-tarjeta {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 2px;
   min-height: var(--alto-barra-inferior);
-  padding: var(--espacio-2) var(--espacio-1);
+  padding: var(--espacio-2) 2px;
   color: var(--texto-suave);
-  font-size: var(--texto-xs);
+  font-size: 0.75rem;
   font-weight: var(--peso-medio);
+  line-height: 1.2;
   text-align: center;
   text-decoration: none;
+  transition: color var(--duracion-rapida) var(--salida);
 }
 
 .ui-barranav-texto {
@@ -483,6 +491,9 @@ li.ui-tarjeta {
 
 .ui-barranav-enlace:hover {
   color: var(--texto);
+}
+.ui-barranav-enlace:active {
+  background: var(--fondo-hundido);
 }
 
 .ui-barranav-enlace[aria-current='page'] {
@@ -522,10 +533,12 @@ li.ui-tarjeta {
 
   .ui-barranav-enlace {
     flex-direction: row;
+    justify-content: center;
     gap: var(--espacio-2);
     min-height: var(--tactil-min);
     padding: var(--espacio-2) var(--espacio-4);
     font-size: var(--texto-sm);
+    line-height: inherit;
   }
 
   .ui-barranav-enlace[aria-current='page']::before {
@@ -566,4 +579,13 @@ li.ui-tarjeta {
   width: 4rem;
   height: 4rem;
   font-size: var(--texto-lg);
+}
+
+/* Enlace de texto con área táctil de 44 px (Req. 15.2): para enlaces sueltos en un párrafo de ayuda. */
+.enlace-tactil {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: var(--tactil-min);
+  overflow-wrap: anywhere;
 }

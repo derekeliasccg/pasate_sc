@@ -186,7 +186,7 @@ export function FichaEvento() {
               <>
                 <dt>Enlace de acceso</dt>
                 <dd>
-                  <a href={confirmacion.enlaceAcceso} target="_blank" rel="noopener noreferrer">
+                  <a className="enlace-tactil" href={confirmacion.enlaceAcceso} target="_blank" rel="noopener noreferrer">
                     {confirmacion.enlaceAcceso}
                   </a>
                 </dd>
@@ -229,7 +229,7 @@ export function FichaEvento() {
           <>
             <dt>Enlace de acceso</dt>
             <dd>
-              <a href={e.enlaceAcceso} target="_blank" rel="noopener noreferrer">
+              <a className="enlace-tactil" href={e.enlaceAcceso} target="_blank" rel="noopener noreferrer">
                 {e.enlaceAcceso}
               </a>
             </dd>

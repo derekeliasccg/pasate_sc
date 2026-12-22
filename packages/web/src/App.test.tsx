@@ -1118,7 +1118,7 @@ describe('Formulario de publicación: comportamiento (tarea 12.2)', () => {
     const usuario = await abrirFormulario();
     expect(screen.queryByRole('group', { name: 'Universidades invitadas' })).toBeNull();
 
-    await elegirPolitica(usuario, 'Mi universidad y universidades invitadas');
+    await elegirPolitica(usuario, 'Mi universidad e invitadas');
 
     const grupo = screen.getByRole('group', { name: 'Universidades invitadas' });
     expect(within(grupo).getAllByRole('checkbox').map((c) => (c.parentElement?.textContent ?? '').trim())).toEqual(['UG', 'UCSG']);
@@ -1138,7 +1138,7 @@ describe('Formulario de publicación: comportamiento (tarea 12.2)', () => {
     await usuario.type(screen.getByLabelText('Instrucciones para visitantes'), 'Ingresa por la garita principal.');
     await usuario.type(screen.getByLabelText('Aforo'), '20');
     await usuario.type(screen.getByLabelText('Cupo externo (para otras universidades)'), '5');
-    await elegirPolitica(usuario, 'Mi universidad y universidades invitadas');
+    await elegirPolitica(usuario, 'Mi universidad e invitadas');
 
     await usuario.click(screen.getByRole('button', { name: 'Publicar evento' }));
 
@@ -1155,14 +1155,14 @@ describe('Formulario de publicación: comportamiento (tarea 12.2)', () => {
     await usuario.type(cupo, '5');
     expect(cupo.value).toBe('5');
 
-    await elegirPolitica(usuario, 'Solo estudiantes de mi universidad');
+    await elegirPolitica(usuario, 'Solo mi universidad');
 
     expect(cupo.value).toBe('0');
     expect(cupo.disabled).toBe(true);
     expect(cupo.getAttribute('aria-describedby')).toBeTruthy();
     expect(screen.getByText('Con inscripción solo para tu universidad, el cupo externo es 0.')).toBeTruthy();
 
-    await elegirPolitica(usuario, 'Estudiantes de cualquier universidad');
+    await elegirPolitica(usuario, 'Cualquier universidad');
     expect(cupo.disabled).toBe(false);
   });
 
@@ -1179,7 +1179,7 @@ describe('Formulario de publicación: comportamiento (tarea 12.2)', () => {
     expect(screen.getByText('Cupo interno resultante: 32')).toBeTruthy();
 
     // Con Solo_Propia todo el aforo es interno.
-    await elegirPolitica(usuario, 'Solo estudiantes de mi universidad');
+    await elegirPolitica(usuario, 'Solo mi universidad');
     expect(screen.getByText('Cupo interno resultante: 40')).toBeTruthy();
   });
 

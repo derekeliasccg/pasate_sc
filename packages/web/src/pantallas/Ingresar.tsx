@@ -65,7 +65,7 @@ export function Ingresar() {
         </Boton>
       </form>
       <p className="acceso-pie">
-        ¿Eres estudiante y no tienes cuenta? <Link to={`/registro${consultaDestino(params.get('destino'))}`}>Crea tu cuenta</Link>
+        ¿Eres estudiante y no tienes cuenta? <Link className="enlace-tactil" to={`/registro${consultaDestino(params.get('destino'))}`}>Crea tu cuenta</Link>
       </p>
     </main>
   );

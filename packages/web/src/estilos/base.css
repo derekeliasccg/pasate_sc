@@ -6,6 +6,11 @@
   box-sizing: border-box;
 }
 
+html {
+  /* Al llegar con Tab, el control enfocado no debe quedar tapado por la barra inferior fija. */
+  scroll-padding-bottom: calc(var(--alto-barra-inferior) + var(--espacio-4) + env(safe-area-inset-bottom, 0px));
+  scroll-padding-top: var(--espacio-4);
+}
 :root {
   font-family: var(--fuente);
   font-size: 100%;

@@ -100,7 +100,7 @@
 
 .tabla th,
 .tabla td {
-  padding: var(--espacio-2);
+  padding: var(--espacio-2) var(--espacio-1);
   border-bottom: 1px solid var(--borde);
   text-align: left;
   vertical-align: middle;

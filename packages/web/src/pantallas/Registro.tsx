@@ -183,7 +183,7 @@ export function Registro() {
         </Boton>
       </form>
       <p className="acceso-pie">
-        ¿Ya tienes cuenta? <Link to={`/ingresar${consultaDestino(params.get('destino'))}`}>Ingresa</Link>
+        ¿Ya tienes cuenta? <Link className="enlace-tactil" to={`/ingresar${consultaDestino(params.get('destino'))}`}>Ingresa</Link>
       </p>
     </main>
   );

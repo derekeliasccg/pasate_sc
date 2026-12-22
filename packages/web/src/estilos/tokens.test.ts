@@ -128,3 +128,27 @@ describe('Sistema_Visual: tipografía propia', () => {
     }
   });
 });
+describe('Sistema_Visual: reglas de la auditoría (12.3)', () => {
+  const leer = (nombre: string) => readFileSync(`${CARPETA}${nombre}`, 'utf8');
+
+  it('R15.2 el enlace suelto tiene área táctil de al menos 44 px', () => {
+    const regla = /\.enlace-tactil\s*\{([^}]*)\}/.exec(leer('componentes.css'))?.[1] ?? '';
+    expect(regla).toMatch(/min-height:\s*var\(--tactil-min\)/);
+  });
+
+  it('R15.6 la barra inferior fija no tapa el control enfocado: scroll-padding-bottom cubre su alto', () => {
+    const regla = /html\s*\{([^}]*)\}/.exec(leer('base.css'))?.[1] ?? '';
+    expect(regla).toMatch(/scroll-padding-bottom:[^;]*var\(--alto-barra-inferior\)/);
+    expect(parseInt(VARIABLES.get('--alto-barra-inferior') ?? '0', 10)).toBeGreaterThanOrEqual(64);
+  });
+
+  it('R15.1 el mensaje de error de un campo fluye en línea, sin sangría en la segunda línea', () => {
+    const regla = /\.ui-campo-error\s*\{([^}]*)\}/.exec(leer('componentes.css'))?.[1] ?? '';
+    expect(regla).not.toMatch(/display:\s*flex/);
+  });
+
+  it('R15.6 respeta prefers-reduced-motion', () => {
+    expect(leer('base.css')).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
+    expect(leer('logo.css')).toMatch(/@media \(prefers-reduced-motion: no-preference\)/);
+  });
+});

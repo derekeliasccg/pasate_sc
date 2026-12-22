@@ -59,9 +59,9 @@ const INICIAL: Formulario = {
 };
 
 const TEXTO_POLITICA: Readonly<Record<Politica, string>> = {
-  SOLO_PROPIA: 'Solo estudiantes de mi universidad',
-  INVITADAS: 'Mi universidad y universidades invitadas',
-  PUBLICO_GENERAL: 'Estudiantes de cualquier universidad',
+  SOLO_PROPIA: 'Solo mi universidad',
+  INVITADAS: 'Mi universidad e invitadas',
+  PUBLICO_GENERAL: 'Cualquier universidad',
 };
 
 /** Campos del formulario que la API conoce con otro nombre en `campos`. */

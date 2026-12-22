@@ -127,7 +127,7 @@ function TarjetaReserva({ reserva: x }: { reserva: MiReservaApi }) {
           <>
             <dt>Enlace de acceso</dt>
             <dd>
-              <a href={x.enlaceAcceso} target="_blank" rel="noopener noreferrer">
+              <a className="enlace-tactil" href={x.enlaceAcceso} target="_blank" rel="noopener noreferrer">
                 {x.enlaceAcceso}
               </a>
             </dd>

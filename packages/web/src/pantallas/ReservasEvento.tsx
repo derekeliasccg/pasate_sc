@@ -167,7 +167,7 @@ export function ReservasEvento() {
         {e.disponibles.externos} externos.
       </p>
       <p>
-        <Link to={`/eventos/${encodeURIComponent(e.id)}`}>Ver ficha del evento</Link>
+        <Link className="enlace-tactil" to={`/eventos/${encodeURIComponent(e.id)}`}>Ver ficha del evento</Link>
       </p>
 
       <PanelConteos
