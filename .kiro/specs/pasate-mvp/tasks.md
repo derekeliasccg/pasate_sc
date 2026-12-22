@@ -219,19 +219,19 @@ Reglas de ejecución:
     - Con la aprobación: desplegar, ejecutar `seed:aws`, `deploy:web` y `smoke`, y registrar el resultado y el p95
     - _Requirements: 16.17, 21.1, 21.4_
 
-- [ ] 10. Checkpoint: demo en AWS
+- [x] 10. Checkpoint: demo en AWS
   - Verificar que la Prueba_Humo pasa y que la web de Amplify muestra el flujo obligatorio. Preguntar al usuario si hay dudas.
 
 ### Fase 6: Pulido (funciones deseables, UI y README)
 
 - [ ] 11. Funciones deseables
-  - [ ] 11.1 Implementar el registro de estudiantes
+  - [x] 11.1 Implementar el registro de estudiantes
     - `POST /local/auth/registro` con las mismas funciones del core
     - Pantalla `/registro` con validación zod, aviso de demo y la lista de dominios
     - Cognito `signUp` → `signIn` → `PUT /yo/perfil` con carrera y semestre
     - Errores: `DOMINIO_NO_PERMITIDO`, `TOPE_REGISTROS`, `UsernameExistsException`
     - _Requirements: 2.1, 2.3, 2.6, 2.8, 2.9, 2.12, 2.13, 2.14_
-  - [ ] 11.2 Implementar Mi perfil
+  - [x] 11.2 Implementar Mi perfil
     - `PUT /yo/perfil` con esquemas por rol que ignoran correo, universidad, rol y club; pantalla `/perfil` con campos de solo lectura y enlace a Mi club para organizadores
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8_
   - [ ] 11.3 Implementar los perfiles de club

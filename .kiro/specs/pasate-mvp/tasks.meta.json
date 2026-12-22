@@ -545,6 +545,37 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797919704394
       }
+    ],
+    "10. Checkpoint: demo en AWS": [
+      {
+        "executionId": "a04a3117-4c78-4a86-9863-d1b5403b71f3",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797920081650
+      }
+    ],
+    "11.1 Implementar el registro de estudiantes": [
+      {
+        "executionId": "a04a3117-4c78-4a86-9863-d1b5403b71f3",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797920110966
+      },
+      {
+        "executionId": "a04a3117-4c78-4a86-9863-d1b5403b71f3",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797922621178
+      }
+    ],
+    "11.2 Implementar Mi perfil": [
+      {
+        "executionId": "a04a3117-4c78-4a86-9863-d1b5403b71f3",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797922638747
+      },
+      {
+        "executionId": "a04a3117-4c78-4a86-9863-d1b5403b71f3",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797922640165
+      }
     ]
   }
 }
