@@ -385,6 +385,37 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797903897439
       }
+    ],
+    "7.3 Escribir la prueba de extremo a extremo del flujo obligatorio": [
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797903948014
+      },
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797904266014
+      }
+    ],
+    "7.4 Dejar listo el comando único y las pruebas de ejemplo restantes": [
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797904284129
+      },
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797905952705
+      }
+    ],
+    "7. Suite de pruebas completa y repetible": [
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797905952809
+      }
     ]
   }
 }

@@ -153,7 +153,7 @@ Reglas de ejecución:
 
 ### Fase 4: Pruebas
 
-- [ ] 7. Suite de pruebas completa y repetible
+- [x] 7. Suite de pruebas completa y repetible
   - [x] 7.1 Escribir pruebas de ejemplo de reglas y autorización (API con repositorio en memoria)
     - Al menos un caso por cada Motivo_Restriccion con su estado HTTP; 404 de evento inexistente
     - Un estudiante interno no consume el cupo externo
@@ -165,10 +165,10 @@ Reglas de ejecución:
     - Marcas de asistencia simultáneas: una sola marca
     - Una transacción fallida no deja cambios
     - _Requirements: 9.2, 9.3, 9.5, 11.7, 18.3_
-  - [ ] 7.3 Escribir la prueba de extremo a extremo del flujo obligatorio
+  - [x] 7.3 Escribir la prueba de extremo a extremo del flujo obligatorio
     - Contra el servidor local con la Identidad_Local: publicar; rechazo del estudiante UG en el evento Solo_Propia de ESPOL; reserva en el evento con UG invitada; marca de asistencia; conteos del panel; una segunda marca no cambia los conteos
     - _Requirements: 18.5, 18.10_
-  - [ ] 7.4 Dejar listo el comando único y las pruebas de ejemplo restantes
+  - [x] 7.4 Dejar listo el comando único y las pruebas de ejemplo restantes
     - `npm test` ejecuta todas las capas sin AWS y, si DynamoDB Local no responde, muestra un mensaje que indica `npm run local:db`
     - Ejemplos: 401 en cada ruta protegida; guardia de la Identidad_Local; contenido del dataset demo; 500 sin traza; `idSolicitud` presente en los logs; logs sin tokens, correos ni nombres
     - _Requirements: 1.11, 4.1, 4.2, 4.3, 16.10, 17.6, 18.1, 20.4, 20.5_
