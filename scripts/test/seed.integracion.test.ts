@@ -100,6 +100,15 @@ describe('seed y reset locales contra DynamoDB Local', () => {
     expect(await estado()).toEqual(inicial);
   });
 
+  it.each(['demo local 2026', ' demo-local-2026', 'demo-local-2026 '])(
+    'R4.4 una contraseña con espacios (%j) se rechaza antes de sembrar o vaciar la tabla',
+    async (mala) => {
+      await expect(sembrar(doc, tabla, { ahora: AHORA, contrasena: mala })).rejects.toThrow(/espacios/);
+      await expect(restablecer(doc, tabla, { ahora: AHORA, contrasena: mala })).rejects.toThrow(/espacios/);
+      expect(await estado()).toEqual(inicial);
+    },
+  );
+
   it('R4.4 una contraseña de 257 caracteres se rechaza antes de sembrar o vaciar la tabla', async () => {
     const larga = `a1${'x'.repeat(255)}`;
     expect(larga).toHaveLength(257);

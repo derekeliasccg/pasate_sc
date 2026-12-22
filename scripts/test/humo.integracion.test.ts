@@ -11,7 +11,7 @@ import { crearClienteDocumento } from '@pasate/api/config';
 import { RepositorioDynamo } from '@pasate/api/dynamo';
 import { borrarTabla, crearTablaSiNoExiste } from '@pasate/api/tabla';
 import { ID_EVENTO } from '../datos-demo';
-import { codigoSalida, ejecutarHumo, type FetchHumo } from '../lib/humo';
+import { codigoSalida, ejecutarHumo, PASO_CONTRASENA, type FetchHumo } from '../lib/humo';
 import { crearClienteLocal, endpointLocal } from '../lib/local';
 import { restablecerAws, sembrarAws, type DependenciasSeedAws } from '../lib/seed-aws';
 import { iniciarSesionSrp } from '../lib/srp';
@@ -107,4 +107,32 @@ describe('Prueba_Humo contra la API real con Cognito simulado', () => {
     },
     120_000,
   );
+
+  it('R21.5 R4.4 con una contraseña con espacios falla al principio y el reset final no borra nada', async () => {
+    const mala = `${CONTRASENA} `;
+    const inicial = await contarEntidades();
+    const llamadas = cognito.llamadas.length;
+    const usuarios = cognito.usuarios.size;
+    let solicitudes = 0;
+    const r = await ejecutarHumo({
+      salidas: SALIDAS,
+      contrasena: mala,
+      iniciarSesion: (correo, clave) => iniciarSesionSrp(cognito, { userPoolId: POOL, clientId: CLIENTE, correo, contrasena: clave }),
+      fetch: async () => {
+        solicitudes++;
+        return { status: 500, text: async () => '{}' };
+      },
+      restablecer: async () => {
+        await restablecerAws(deps(), { ahora: new Date(), contrasena: mala });
+      },
+      log: () => undefined,
+    });
+
+    expect(r).toMatchObject({ ok: false, pasoFallido: PASO_CONTRASENA });
+    expect(codigoSalida(r)).toBe(1);
+    expect(solicitudes).toBe(0);
+    expect(cognito.llamadas.length).toBe(llamadas);
+    expect(cognito.usuarios.size).toBe(usuarios);
+    expect(await contarEntidades()).toEqual(inicial);
+  });
 });

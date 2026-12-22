@@ -1,7 +1,7 @@
 // Prueba_Humo sin red: percentil, paso fallido con código de salida y reset en `finally`.
 // El recorrido completo contra la API real está en `test/humo.integracion.test.ts`.
 import { describe, expect, it, vi } from 'vitest';
-import { codigoSalida, ejecutarHumo, percentil, type DependenciasHumo, type FetchHumo } from './humo';
+import { codigoSalida, ejecutarHumo, PASO_CONTRASENA, percentil, type DependenciasHumo, type FetchHumo } from './humo';
 
 const SALIDAS = { apiUrl: 'https://api.ejemplo.test', webUrl: 'https://main.d123.amplifyapp.com' };
 const CONTRASENA = 'prueba-humo-2026';
@@ -34,6 +34,22 @@ describe('percentil', () => {
 });
 
 describe('ejecutarHumo', () => {
+  it('R21.5 con una contraseña con espacios falla antes del primer paso, sin solicitudes ni reset', async () => {
+    const fetch = vi.fn<FetchHumo>(async () => respuesta(200, {}));
+    const iniciarSesion = vi.fn(async () => 'token');
+    const { deps, lineas, restablecer } = depsCon(fetch, { contrasena: `${CONTRASENA} `, iniciarSesion });
+    const r = await ejecutarHumo(deps);
+
+    expect(r).toMatchObject({ ok: false, pasoFallido: PASO_CONTRASENA });
+    expect(r.mensaje).toMatch(/espacios/);
+    expect(codigoSalida(r)).not.toBe(0);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(iniciarSesion).not.toHaveBeenCalled();
+    expect(restablecer).not.toHaveBeenCalled();
+    expect(lineas).toEqual([expect.stringMatching(/^FALLO\s+contraseña demo: /)]);
+    expect(lineas.join('\n')).not.toContain(CONTRASENA);
+  });
+
   it('R21.5 R21.6 un paso que falla devuelve código ≠ 0 con el nombre del paso y el reset se ejecuta igual', async () => {
     const fetch: FetchHumo = async (url) => {
       if (url.endsWith('/salud')) return respuesta(200, { estado: 'ok' });

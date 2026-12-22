@@ -1,6 +1,7 @@
 // Prueba_Humo contra la Infraestructura_AWS desplegada (Req. 21.1, 21.4–21.6).
 //
 // Pasos, en orden; el primero que falla detiene la prueba (Req. 21.5):
+//  0. contraseña demo          `validarContrasenaDemo`; si falla, termina sin solicitudes ni reset.
 //  1. salud                    GET /salud responde 200.
 //  2. sesión estudiante        SRP en Cognito con Lucía Mendoza (UG).
 //  3. sesión organizadora      SRP en Cognito con Valeria Ortiz (ESPOL, club anfitrión).
@@ -13,14 +14,18 @@
 // 10. p95 de reserva           1 reserva de calentamiento y 50 reservas secuenciales medidas, una por
 //                              evento temporal: cada una es una creación real de Reserva (201) por la
 //                              transacción condicional. p95 (rango más cercano) < 1000 ms (Req. 21.1).
-// Siempre, en `finally`: restablecimiento de los datos demo en AWS (Req. 21.6), que borra los
-// eventos temporales y las reservas de la prueba.
+// Siempre que se pasó el paso 0, en `finally`: restablecimiento de los datos demo en AWS
+// (Req. 21.6), que borra los eventos temporales y las reservas de la prueba.
 //
 // Las solicitudes POST y PUT llevan `Origin: <WebUrl>`, como la web. Nunca se imprimen tokens,
 // contraseñas ni correos; los errores muestran el estado, el `codigo` y el `idSolicitud`.
 import { partesLocales, type ConteosEvento } from '@pasate/core';
 import { ID_CLUB, ID_EVENTO } from '../datos-demo';
+import { validarContrasenaDemo } from './cli';
 import type { SalidasPasate } from './salidas';
+
+/** Paso previo: la contraseña demo debe ser válida para Cognito antes de cualquier solicitud. */
+export const PASO_CONTRASENA = 'contraseña demo';
 
 export const CORREO_ESTUDIANTE = 'lucia.mendoza@ug.demo.test';
 export const CORREO_ORGANIZADORA = 'valeria.ortiz@espol.demo.test';
@@ -145,6 +150,16 @@ export async function ejecutarHumo(deps: DependenciasHumo): Promise<ResultadoHum
     const valor = await fn();
     log(`OK     ${nombre} (${Math.round(medir() - inicio)} ms)`);
     return valor;
+  }
+
+  // Antes del primer paso: con una contraseña que Cognito no acepta, el reset del `finally`
+  // fallaría después de haber creado eventos y reservas. Se termina sin tocar nada.
+  try {
+    validarContrasenaDemo(deps.contrasena);
+  } catch (e) {
+    const mensaje = e instanceof Error ? e.message : String(e);
+    log(`FALLO  ${PASO_CONTRASENA}: ${mensaje}`);
+    return { ok: false, pasoFallido: PASO_CONTRASENA, mensaje };
   }
 
   const resultado: ResultadoHumo = { ok: true };

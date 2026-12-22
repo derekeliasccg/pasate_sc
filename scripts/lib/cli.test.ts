@@ -20,6 +20,33 @@ describe('leerContrasenaDemo', () => {
     expect(leerContrasenaDemo({ PASATE_DEMO_PASSWORD: 'demo-local-2026' })).toBe('demo-local-2026');
   });
 
+  it.each([
+    ['interior', 'demo local 2026'],
+    ['inicial', ' demo-local-2026'],
+    ['final', 'demo-local-2026 '],
+    ['tabulador', 'demo-local-2026\t'],
+    ['salto de línea', 'demo-local\n2026'],
+    ['espacio no separable', 'demo-local\u00a02026'],
+    ['separador de línea Unicode', 'demo-local\u20282026'],
+    ['espacio ideográfico', 'demo-local\u30002026'],
+    ['NEL (U+0085)', 'demo-local\u00852026'],
+    ['carácter de control', 'demo-local\u00072026'],
+    ['sustituto suelto', 'demo-local-2026\ud800'],
+  ])('R4.4 rechaza una contraseña con %s sin mostrarla', (_caso, mala) => {
+    expect(() => leerContrasenaDemo({ PASATE_DEMO_PASSWORD: mala })).toThrow(/espacios en blanco/);
+    try {
+      validarContrasenaDemo(mala);
+    } catch (e) {
+      expect((e as Error).message).not.toContain('demo-local');
+    }
+  });
+
+  it('R4.4 acepta símbolos y letras no ASCII sin espacios', () => {
+    for (const buena of ['contraseña-demo-2026', 'demo_local!2026#', 'clave.demo.2026😀']) {
+      expect(validarContrasenaDemo(buena)).toBe(buena);
+    }
+  });
+
   it('R4.4 acepta el máximo del login (256 caracteres) y rechaza 257 sin mostrar la contraseña', () => {
     expect(LONGITUD_MAX_CONTRASENA).toBe(256);
     const maxima = `a1${'x'.repeat(LONGITUD_MAX_CONTRASENA - 2)}`;

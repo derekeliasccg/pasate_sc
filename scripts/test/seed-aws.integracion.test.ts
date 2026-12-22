@@ -158,6 +158,19 @@ describe('seed y reset de AWS (Cognito simulado + DynamoDB Local)', () => {
     expect(cognito.llamadas.length).toBe(antes);
     expect(await estado()).toEqual(inicial);
   });
+
+  it.each([`interior ${CONTRASENA}`, ` ${CONTRASENA}`, `${CONTRASENA} `, `${CONTRASENA}\t`, `${CONTRASENA}\u00a0x`])(
+    'R4.4 una contraseña con espacios (%j) se rechaza en seed y reset sin ninguna llamada a Cognito ni escritura',
+    async (mala) => {
+      const antes = cognito.llamadas.length;
+      const usuarios = structuredClone([...cognito.usuarios.values()]);
+      await expect(sembrarAws(deps(), { ahora: AHORA, contrasena: mala })).rejects.toThrow(/espacios/);
+      await expect(restablecerAws(deps(), { ahora: AHORA, contrasena: mala })).rejects.toThrow(/espacios/);
+      expect(cognito.llamadas.length).toBe(antes);
+      expect([...cognito.usuarios.values()]).toEqual(usuarios);
+      expect(await estado()).toEqual(inicial);
+    },
+  );
 });
 
 describe('colisión de correo demo antes de la primera carga (Cognito simulado + DynamoDB Local)', () => {
