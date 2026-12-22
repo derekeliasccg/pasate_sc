@@ -644,6 +644,18 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797922762529
       }
+    ],
+    "12.1 Definir el Sistema_Visual": [
+      {
+        "executionId": "ce15d1b5-1e7f-43d7-8db3-5806dd64549f",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797924038674
+      },
+      {
+        "executionId": "73c14e42-3de4-4e78-951a-0d2145108c15",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797924857025
+      }
     ]
   }
 }
