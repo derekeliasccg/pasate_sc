@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Pásate">
+  <rect width="64" height="64" rx="14" fill="#F7F7F1"/>
+  <g transform="translate(13.3 9.8) scale(0.1005) translate(-333 -363)">
+    <path fill="#FC6651" d="M375 613C430 575 470 566 515 566C575 566 615 608 700 626V660C615 648 575 601 515 599C470 599 430 622 375 658Z"/>
+    <path fill="#141A2A" d="M337 367H520A165 165 0 0 1 668.3 604.3L635 588A128 128 0 0 0 520 404H375V758H431V535A80 80 0 0 1 591 535V570L553 553V535A42 42 0 0 0 469 535V797H337Z"/>
+    <path fill="#141A2A" d="M469 697H520A165 165 0 0 0 625 660L553 625V660H469Z"/>
+  </g>
+</svg>

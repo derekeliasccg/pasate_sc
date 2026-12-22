@@ -6,6 +6,10 @@ import { RutasApp } from './App';
 import { crearClienteAuth } from './auth';
 import { leerConfiguracion, type ConfigWeb } from './config';
 import { ProveedorSesion, type Servicios } from './sesion/Sesion';
+import './estilos/tokens.css';
+import './estilos/base.css';
+import './estilos/logo.css';
+import './estilos/componentes.css';
 import './estilos.css';
 
 const raiz = document.getElementById('raiz');

@@ -1,0 +1,103 @@
+/* Logo de Pásate (ui/Logo.tsx). Sin estilos en línea: la CSP solo admite 'self'. */
+
+.ui-logo {
+  --logo-tinta: var(--marino);
+  --logo-altura: 2rem;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--logo-altura) * 0.3);
+  line-height: 1;
+  color: var(--logo-tinta);
+}
+
+.ui-logo-sobre-oscuro {
+  --logo-tinta: var(--crema);
+}
+
+.ui-logo-simbolo {
+  display: block;
+  height: var(--logo-altura);
+  width: auto;
+  aspect-ratio: 371 / 438;
+  overflow: visible;
+}
+
+.ui-logo-tinta {
+  fill: var(--logo-tinta);
+}
+
+.ui-logo-onda {
+  fill: var(--coral);
+}
+
+/* Nombre en Poppins 700. La tilde de la "á" es un trazo coral, como en el logo de marca. */
+.ui-logo-nombre {
+  position: relative;
+  font-family: var(--fuente);
+  font-weight: var(--peso-negrita);
+  font-size: calc(var(--logo-altura) * 0.72);
+  letter-spacing: -0.02em;
+}
+
+.ui-logo-a {
+  position: relative;
+  display: inline-block;
+}
+
+.ui-logo-a::before {
+  content: '';
+  position: absolute;
+  /* Medidas sobre logo_largo.jpeg: la tilde queda sobre el centro izquierdo de la "a", justo por
+     encima de la altura de las minúsculas, con bordes laterales verticales y subiendo a la derecha. */
+  top: 0.04em;
+  left: 0.17em;
+  width: 0.24em;
+  height: 0.21em;
+  background: var(--coral);
+  clip-path: polygon(0 54%, 100% 0, 100% 56%, 0 100%);
+}
+
+/*
+ * Trazo que se dibuja (pantalla de ingreso): el contorno se traza y luego se rellena; la onda se
+ * dibuja al final. Con movimiento reducido el símbolo aparece completo, sin animación.
+ */
+@keyframes ui-logo-dibujar {
+  0% {
+    stroke-dashoffset: 1;
+    stroke-width: 5;
+    fill-opacity: 0;
+  }
+  60% {
+    stroke-dashoffset: 0;
+    stroke-width: 5;
+    fill-opacity: 0;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    stroke-width: 0;
+    fill-opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-logo-animado .ui-logo-tinta,
+  .ui-logo-animado .ui-logo-onda {
+    stroke-dasharray: 1;
+    stroke-linejoin: round;
+    animation: ui-logo-dibujar 1.3s var(--salida) both;
+  }
+
+  .ui-logo-animado .ui-logo-tinta {
+    stroke: var(--logo-tinta);
+  }
+
+  .ui-logo-animado .ui-logo-onda {
+    stroke: var(--coral);
+    animation-delay: 0.45s;
+  }
+}
+
+.ui-logo-grande {
+  --logo-altura: 4rem;
+  margin-top: var(--espacio-4);
+}

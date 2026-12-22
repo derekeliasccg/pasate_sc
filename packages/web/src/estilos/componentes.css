@@ -1,0 +1,521 @@
+/*
+ * Componentes base del Sistema_Visual (ui/, tarea 12.1). Prefijo `ui-` para convivir con
+ * estilos.css hasta que la tarea 12.2 migre las pantallas. Sin estilos en línea (CSP 'self').
+ */
+
+/* Universidades: tres variables por universidad, usadas por etiquetas y avatares. */
+.ui-univ-espol {
+  --univ: var(--univ-espol);
+  --univ-texto: var(--univ-espol-texto);
+  --univ-fondo: var(--univ-espol-fondo);
+}
+
+.ui-univ-ug {
+  --univ: var(--univ-ug);
+  --univ-texto: var(--univ-ug-texto);
+  --univ-fondo: var(--univ-ug-fondo);
+}
+
+.ui-univ-ucsg {
+  --univ: var(--univ-ucsg);
+  --univ-texto: var(--univ-ucsg-texto);
+  --univ-fondo: var(--univ-ucsg-fondo);
+}
+
+.ui-icono {
+  flex: none;
+}
+
+/* Botón */
+.ui-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espacio-2);
+  min-height: var(--tactil-min);
+  min-width: var(--tactil-min);
+  padding: var(--espacio-2) var(--espacio-4);
+  border: 1.5px solid transparent;
+  border-radius: var(--radio-pildora);
+  font: inherit;
+  font-size: var(--texto-base);
+  font-weight: var(--peso-semi);
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--duracion-rapida) var(--salida),
+    border-color var(--duracion-rapida) var(--salida),
+    transform var(--duracion-rapida) var(--salida);
+}
+
+.ui-boton:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.ui-boton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ui-boton-primario {
+  background: var(--primario);
+  color: var(--primario-texto);
+}
+
+.ui-boton-primario:hover:not(:disabled) {
+  background: var(--primario-hover);
+}
+
+.ui-boton-secundario {
+  background: var(--superficie);
+  color: var(--texto);
+  border-color: var(--marino);
+}
+
+.ui-boton-secundario:hover:not(:disabled) {
+  background: var(--fondo-hundido);
+}
+
+.ui-boton-fantasma {
+  background: transparent;
+  color: var(--texto);
+}
+
+.ui-boton-fantasma:hover:not(:disabled) {
+  background: var(--fondo-hundido);
+}
+
+.ui-boton-peligro {
+  background: var(--error);
+  color: var(--superficie);
+}
+
+.ui-boton-peligro:hover:not(:disabled) {
+  background: #8f1d17;
+}
+
+.ui-boton-bloque {
+  display: flex;
+  width: 100%;
+}
+
+.ui-boton-giro {
+  width: 1em;
+  height: 1em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ui-giro 0.7s linear infinite;
+}
+
+@keyframes ui-giro {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Campo */
+.ui-campo {
+  display: grid;
+  gap: var(--espacio-1);
+  margin-bottom: var(--espacio-4);
+}
+
+.ui-campo-etiqueta {
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-semi);
+}
+
+.ui-campo-obligatorio {
+  font-weight: var(--peso-normal);
+  color: var(--texto-suave);
+}
+
+.ui-campo-ayuda {
+  margin: 0;
+  font-size: var(--texto-sm);
+  color: var(--texto-suave);
+}
+
+.ui-campo-control {
+  width: 100%;
+  min-height: var(--tactil-min);
+  padding: var(--espacio-2) var(--espacio-3);
+  border: 1.5px solid var(--borde-control);
+  border-radius: var(--radio-sm);
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+}
+
+.ui-campo-control:hover {
+  border-color: var(--marino);
+}
+
+.ui-campo-con-error .ui-campo-control,
+.ui-campo-control[aria-invalid='true'] {
+  border-color: var(--error);
+  border-width: 2px;
+}
+
+.ui-campo-error {
+  display: flex;
+  gap: var(--espacio-1);
+  margin: 0;
+  font-size: var(--texto-sm);
+  font-weight: var(--peso-medio);
+  color: var(--error);
+}
+
+.ui-campo-error::before {
+  content: 'Error:';
+  font-weight: var(--peso-semi);
+}
+
+/* Etiqueta, insignia y universidad */
+.ui-etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-1);
+  max-width: 100%;
+  padding: 2px var(--espacio-3);
+  border-radius: var(--radio-pildora);
+  font-size: var(--texto-xs);
+  font-weight: var(--peso-semi);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.ui-etiqueta-neutra {
+  background: var(--fondo-hundido);
+  color: var(--texto-suave);
+}
+
+.ui-etiqueta-exito {
+  background: var(--exito-fondo);
+  color: var(--exito);
+}
+
+.ui-etiqueta-aviso {
+  background: var(--aviso-fondo);
+  color: var(--aviso);
+}
+
+.ui-etiqueta-error {
+  background: var(--error-fondo);
+  color: var(--error);
+}
+
+.ui-etiqueta-info {
+  background: var(--info-fondo);
+  color: var(--info);
+}
+
+.ui-etiqueta-univ {
+  background: var(--univ-fondo);
+  color: var(--univ-texto);
+}
+
+.ui-punto-univ {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--univ);
+}
+
+.ui-insignia {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--espacio-2);
+  border: 1.5px solid var(--coral);
+  border-radius: var(--radio-pildora);
+  color: var(--coral-texto);
+  background: var(--superficie);
+  font-size: var(--texto-xs);
+  font-weight: var(--peso-semi);
+  line-height: 1.5;
+  vertical-align: middle;
+}
+
+/* Tarjeta */
+.ui-tarjeta {
+  padding: var(--espacio-4);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-md);
+  background: var(--superficie);
+}
+
+.ui-tarjeta-hundida {
+  background: var(--fondo-hundido);
+  border-style: dashed;
+}
+
+.ui-tarjeta-interactiva {
+  transition: box-shadow var(--duracion) var(--salida), border-color var(--duracion) var(--salida);
+}
+
+.ui-tarjeta-interactiva:hover {
+  border-color: var(--borde-control);
+  box-shadow: var(--sombra-tarjeta);
+}
+
+li.ui-tarjeta {
+  list-style: none;
+}
+
+/* Estado vacío */
+.ui-vacio {
+  display: grid;
+  justify-items: center;
+  gap: var(--espacio-2);
+  padding: var(--espacio-6) var(--espacio-4);
+  text-align: center;
+}
+
+.ui-vacio-icono {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--fondo-hundido);
+  color: var(--marino);
+}
+
+.ui-vacio-titulo {
+  margin: var(--espacio-2) 0 0;
+  font-size: var(--texto-md);
+}
+
+.ui-vacio-descripcion {
+  margin: 0;
+  color: var(--texto-suave);
+}
+
+.ui-vacio-accion {
+  margin-top: var(--espacio-3);
+}
+
+/* Esqueleto */
+.ui-esqueleto-grupo {
+  display: grid;
+  gap: var(--espacio-2);
+}
+
+.ui-esqueleto {
+  display: block;
+  border-radius: var(--radio-sm);
+  background: linear-gradient(90deg, var(--fondo-hundido) 25%, #e3e3d7 50%, var(--fondo-hundido) 75%);
+  background-size: 200% 100%;
+  animation: ui-brillo 1.4s ease-in-out infinite;
+}
+
+.ui-esqueleto-texto {
+  height: 0.9rem;
+}
+
+.ui-esqueleto-titulo {
+  width: 60%;
+  height: 1.5rem;
+}
+
+.ui-esqueleto-bloque {
+  height: 6rem;
+  border-radius: var(--radio-md);
+}
+
+.ui-esqueleto-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+}
+
+.ui-esqueleto-corta {
+  width: 65%;
+}
+
+@keyframes ui-brillo {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Aviso de error */
+.ui-aviso-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espacio-3);
+  margin: var(--espacio-4) 0;
+  padding: var(--espacio-3) var(--espacio-4);
+  border: 1.5px solid var(--error);
+  border-radius: var(--radio-md);
+  background: var(--error-fondo);
+  color: var(--error);
+}
+
+.ui-aviso-error .ui-icono {
+  margin-top: 0.15rem;
+}
+
+.ui-aviso-error-cuerpo {
+  display: grid;
+  gap: var(--espacio-2);
+  justify-items: start;
+  min-width: 0;
+}
+
+.ui-aviso-error-cuerpo p {
+  margin: 0;
+}
+
+.ui-aviso-error-mensaje {
+  font-weight: var(--peso-medio);
+  overflow-wrap: anywhere;
+}
+
+.ui-aviso-error-ref {
+  font-size: var(--texto-xs);
+}
+
+/* Barra de navegación: inferior en móvil, horizontal desde 768 px. */
+.ui-barranav {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 10;
+  border-top: 1px solid var(--borde);
+  background: var(--superficie);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+.ui-barranav-lista {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-barranav-item {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ui-barranav-enlace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--alto-barra-inferior);
+  padding: var(--espacio-2) var(--espacio-1);
+  color: var(--texto-suave);
+  font-size: var(--texto-xs);
+  font-weight: var(--peso-medio);
+  text-align: center;
+  text-decoration: none;
+}
+
+.ui-barranav-texto {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ui-barranav-enlace:hover {
+  color: var(--texto);
+}
+
+.ui-barranav-enlace[aria-current='page'] {
+  color: var(--texto);
+  font-weight: var(--peso-negrita);
+}
+
+/* Indicador del destino activo: barra coral sobre el icono (refuerza el peso y el texto). */
+.ui-barranav-enlace[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 25%;
+  right: 25%;
+  height: 3px;
+  border-radius: 0 0 var(--radio-sm) var(--radio-sm);
+  background: var(--coral);
+}
+
+/* La página con barra inferior deja espacio para que no tape el contenido. */
+.ui-pagina-con-barra {
+  padding-bottom: calc(var(--alto-barra-inferior) + var(--espacio-4));
+}
+
+@media (min-width: 768px) {
+  .ui-barranav {
+    position: static;
+    border-top: 0;
+    border-bottom: 1px solid var(--borde);
+    padding-bottom: 0;
+  }
+
+  .ui-barranav-lista {
+    max-width: var(--ancho-contenido);
+    margin: 0 auto;
+    padding: 0 var(--espacio-4);
+  }
+
+  .ui-barranav-item {
+    flex: 0 0 auto;
+  }
+
+  .ui-barranav-enlace {
+    flex-direction: row;
+    gap: var(--espacio-2);
+    min-height: var(--tactil-min);
+    padding: var(--espacio-2) var(--espacio-4);
+    font-size: var(--texto-sm);
+  }
+
+  .ui-barranav-enlace[aria-current='page']::before {
+    inset: auto var(--espacio-4) 0;
+    top: auto;
+    height: 3px;
+    border-radius: var(--radio-sm) var(--radio-sm) 0 0;
+  }
+
+  .ui-pagina-con-barra {
+    padding-bottom: 0;
+  }
+}
+
+/* Avatar */
+.ui-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background: var(--univ-fondo, var(--fondo-hundido));
+  color: var(--univ-texto, var(--marino));
+  font-weight: var(--peso-semi);
+  letter-spacing: 0.02em;
+  line-height: 1;
+  user-select: none;
+}
+
+.ui-avatar-sm {
+  width: 2rem;
+  height: 2rem;
+  font-size: var(--texto-xs);
+}
+
+.ui-avatar-md {
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: var(--texto-sm);
+}
+
+.ui-avatar-lg {
+  width: 4rem;
+  height: 4rem;
+  font-size: var(--texto-lg);
+}

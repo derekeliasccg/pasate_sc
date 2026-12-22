@@ -1,31 +1,6 @@
-/* Estilos mínimos de la tarea 1.6. El Sistema_Visual (tokens y componentes) llega en la tarea 12.1. */
+/* Estilos de las pantallas de las tareas 1.6 a 11.x. Tokens y base viven en estilos/ (tarea 12.1); la tarea 12.2
+   migra estas pantallas a los componentes de ui/. */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-:root {
-  --texto: #1b1f24;
-  --texto-suave: #4a5260;
-  --fondo: #ffffff;
-  --fondo-suave: #f3f5f8;
-  --borde: #c9cfd8;
-  --primario: #0b5cad;
-  --primario-texto: #ffffff;
-  --error: #a4161a;
-  --exito: #1e6b34;
-  --tactil-min: 44px;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.5;
-  color: var(--texto);
-  background: var(--fondo);
-}
-
-body {
-  margin: 0;
-}
 
 .contenedor {
   width: 100%;
@@ -41,25 +16,6 @@ body {
 
 main.contenedor {
   padding-bottom: 32px;
-}
-
-h1 {
-  font-size: 1.6rem;
-  margin: 16px 0 8px;
-}
-
-h2 {
-  font-size: 1.2rem;
-  margin: 0 0 4px;
-}
-
-a {
-  color: var(--primario);
-}
-
-:focus-visible {
-  outline: 3px solid var(--primario);
-  outline-offset: 2px;
 }
 
 button {

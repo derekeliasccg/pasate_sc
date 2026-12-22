@@ -1,0 +1,107 @@
+/* Base global del Sistema_Visual (tarea 12.1): reinicio mínimo, tipografía y foco. Usa tokens.css. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  font-family: var(--fuente);
+  font-size: 100%;
+  line-height: var(--interlineado);
+  color: var(--texto);
+  background: var(--fondo);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-weight: var(--peso-normal);
+  background: var(--fondo);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--fuente);
+  font-weight: var(--peso-semi);
+  line-height: var(--interlineado-titulo);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+h1 {
+  margin: var(--espacio-5) 0 var(--espacio-2);
+  font-size: var(--texto-xl);
+  font-weight: var(--peso-negrita);
+}
+
+h2 {
+  margin: var(--espacio-5) 0 var(--espacio-1);
+  font-size: var(--texto-lg);
+}
+
+h3 {
+  margin: var(--espacio-4) 0 var(--espacio-1);
+  font-size: var(--texto-md);
+}
+
+@media (min-width: 768px) {
+  h1 {
+    font-size: var(--texto-2xl);
+  }
+}
+
+p {
+  max-width: 70ch;
+}
+
+a {
+  color: var(--enlace);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--coral);
+}
+
+/* Foco visible en todo: anillo marino con halo claro, legible sobre crema, blanco y marino. */
+:focus-visible {
+  outline: var(--foco-anillo) solid var(--foco-color);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 calc(var(--foco-anillo) + 2px) var(--foco-halo);
+}
+
+::selection {
+  background: var(--coral);
+  color: var(--marino);
+}
+
+/* Texto solo para lectores de pantalla. */
+.ui-solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

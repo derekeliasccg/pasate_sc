@@ -1,0 +1,141 @@
+/*
+ * Sistema_Visual de Pásate: tokens (tarea 12.1; Req. 4.5, 5.10, 14.1, 14.2, 15.2, 15.5).
+ *
+ * Colores medidos del logo: marino #141A2A, coral #FC6651, crema #F7F7F1.
+ * El coral va en rellenos, iconos y subrayados. Como texto sobre crema no llega a 4.5:1, por eso
+ * existe --coral-texto. Los pares texto/fondo se verifican en tokens.test.ts leyendo este archivo.
+ * Fuentes propias (Poppins, OFL): la CSP de Amplify solo admite 'self'.
+ */
+
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/poppins-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/poppins-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/poppins-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Poppins';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/poppins-latin-700-normal.woff2') format('woff2');
+}
+
+:root {
+  /* Marca */
+  --marino: #141a2a;
+  --coral: #fc6651;
+  --coral-texto: #b4301c;
+  --crema: #f7f7f1;
+
+  /* Superficies */
+  --fondo: var(--crema);
+  --superficie: #ffffff;
+  --fondo-hundido: #eeeee4;
+  --borde: #d9d9cd;
+  --borde-control: #7a8091;
+  /* Alias de estilos.css (pantallas anteriores a 12.2); desaparece al migrarlas. */
+  --fondo-suave: var(--fondo-hundido);
+
+  /* Texto */
+  --texto: var(--marino);
+  --texto-suave: #4a5163;
+  --texto-sobre-marino: var(--crema);
+  --texto-sobre-coral: var(--marino);
+
+  /* Acciones */
+  --primario: var(--marino);
+  --primario-hover: #232b42;
+  --primario-texto: var(--crema);
+  --acento: var(--coral);
+  --enlace: var(--marino);
+
+  /* Estados (texto, fondo del aviso) */
+  --exito: #1b6b42;
+  --exito-fondo: #e3f3ea;
+  --aviso: #7a4f00;
+  --aviso-fondo: #fff0d2;
+  --error: #b3261e;
+  --error-fondo: #fce9e7;
+  --info: var(--marino);
+  --info-fondo: #e9ebf2;
+
+  /* Colores de plataforma por universidad (no son los institucionales). */
+  --univ-espol: #13919b;
+  --univ-espol-texto: #0b6670;
+  --univ-espol-fondo: #ddf1f2;
+  --univ-ug: #7b5cd6;
+  --univ-ug-texto: #5b3fb0;
+  --univ-ug-fondo: #eae5f9;
+  --univ-ucsg: #d9971e;
+  --univ-ucsg-texto: #8a5a00;
+  --univ-ucsg-fondo: #fbebc8;
+
+  /* Tipografía: Poppins propia con respaldo de sistema. Escala fija, razón ~1.15. */
+  --fuente: 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --peso-normal: 400;
+  --peso-medio: 500;
+  --peso-semi: 600;
+  --peso-negrita: 700;
+  --texto-xs: 0.8125rem;
+  --texto-sm: 0.875rem;
+  --texto-base: 1rem;
+  --texto-md: 1.125rem;
+  --texto-lg: 1.3125rem;
+  --texto-xl: 1.5rem;
+  --texto-2xl: 1.875rem;
+  --interlineado: 1.55;
+  --interlineado-titulo: 1.2;
+
+  /* Espacio (base 4 px) */
+  --espacio-1: 0.25rem;
+  --espacio-2: 0.5rem;
+  --espacio-3: 0.75rem;
+  --espacio-4: 1rem;
+  --espacio-5: 1.5rem;
+  --espacio-6: 2rem;
+  --espacio-7: 3rem;
+  --espacio-8: 4rem;
+
+  /* Formas */
+  --radio-sm: 8px;
+  --radio-md: 12px;
+  --radio-lg: 16px;
+  --radio-pildora: 999px;
+
+  /* Elevación: una sola, con desplazamiento y desenfoque suave. */
+  --sombra-tarjeta: 0 1px 2px rgb(20 26 42 / 0.06), 0 6px 18px rgb(20 26 42 / 0.07);
+
+  /* Interacción */
+  --tactil-min: 44px;
+  --foco-anillo: 3px;
+  --foco-color: var(--marino);
+  --foco-halo: var(--superficie);
+  --duracion-rapida: 150ms;
+  --duracion: 220ms;
+  --salida: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Diseño */
+  --ancho-contenido: 960px;
+  --alto-barra-inferior: 64px;
+
+  color-scheme: light;
+}

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import type { Rol } from '@pasate/core';
 import { useCuenta, useSesion } from '../sesion/Sesion';
+import { Insignia, Logo } from '../ui';
 import { Navegacion } from './Navegacion';
 
 export function Cargando({ texto = 'Cargando…' }: { texto?: string }) {
@@ -74,7 +75,8 @@ function Marco() {
       <header className="cabecera">
         <div className="contenedor cabecera-fila">
           <span className="marca">
-            Pásate <span className="insignia">Demo</span>
+            <Logo />
+            <Insignia />
           </span>
           <span className="usuario">
             {cuenta.nombre} · {cuenta.universidad}

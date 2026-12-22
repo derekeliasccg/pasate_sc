@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { consultaDestino, rutaTrasIngresar } from '../sesion/destino';
 import { useSesion } from '../sesion/Sesion';
+import { Logo } from '../ui';
 
 export function Ingresar() {
   const { estado, iniciarSesion } = useSesion();
@@ -31,6 +32,7 @@ export function Ingresar() {
 
   return (
     <main className="contenedor contenedor-estrecho">
+      <Logo animado className="ui-logo-grande" />
       <h1>
         Pásate <span className="insignia">Demo</span>
       </h1>
