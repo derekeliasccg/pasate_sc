@@ -2,9 +2,16 @@
 // inyectadas en memoria. La integración con DynamoDB Local está en
 // `test/disparadores.integracion.test.ts`.
 import { describe, expect, it } from 'vitest';
+import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { RegistroCuenta } from '@pasate/core';
 import type { EntradaLog } from '../log';
-import { procesarPostConfirmacion, type ResultadoRegistroCuenta } from './postConfirmacion';
+import {
+  esErrorTransitorio,
+  MAX_REINTENTOS_REGISTRO,
+  procesarPostConfirmacion,
+  registradorCuentaDynamo,
+  type ResultadoRegistroCuenta,
+} from './postConfirmacion';
 import { procesarPreRegistro } from './preRegistro';
 import type { EventoPostConfirmacion, EventoPreRegistro } from './tipos';
 
@@ -45,16 +52,19 @@ function eventoPost(
   };
 }
 
+/** Contador en memoria con la misma semántica que el `UpdateItem` condicional de DynamoDB. */
 function depsPre(contador: number, tope = 300) {
-  const lecturas = { n: 0 };
+  const estado = { contador, llamadas: 0 };
   const logs: EntradaLog[] = [];
   return {
-    lecturas,
+    estado,
     logs,
     deps: {
-      leerContadorRegistros: async () => {
-        lecturas.n++;
-        return contador;
+      reservarPlazaRegistro: async (t: number) => {
+        estado.llamadas++;
+        if (!Number.isSafeInteger(t) || t < 1 || estado.contador >= t) return false;
+        estado.contador++;
+        return true;
       },
       tope,
       log: (e: EntradaLog) => logs.push(e),
@@ -62,20 +72,17 @@ function depsPre(contador: number, tope = 300) {
   };
 }
 
-/** Almacén en memoria con la misma semántica que la transacción de DynamoDB. */
+/** Almacén en memoria con la misma semántica que el `PutItem` condicional de DynamoDB. */
 function depsPost(existentes: RegistroCuenta[] = []) {
   const cuentas = new Map(existentes.map((c) => [c.sub, c]));
-  const estado = { contador: 0 };
   const logs: EntradaLog[] = [];
   return {
     cuentas,
-    estado,
     logs,
     deps: {
       registrarCuenta: async (r: RegistroCuenta): Promise<ResultadoRegistroCuenta> => {
         if (cuentas.has(r.sub)) return 'EXISTENTE';
         cuentas.set(r.sub, r);
-        estado.contador++;
         return 'CREADA';
       },
       log: (e: EntradaLog) => logs.push(e),
@@ -83,14 +90,17 @@ function depsPost(existentes: RegistroCuenta[] = []) {
   };
 }
 
+const errorAws = (name: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(name), { name, ...extra });
+
 describe('Disparador_Preregistro', () => {
-  it('R2.2 rechaza un dominio no permitido con DOMINIO_NO_PERMITIDO sin leer el contador', async () => {
-    const { deps, lecturas } = depsPre(0);
+  it('R2.2 rechaza un dominio no permitido con DOMINIO_NO_PERMITIDO sin consumir plaza', async () => {
+    const { deps, estado } = depsPre(0);
     const evento = eventoPre('PreSignUp_SignUp', 'ana@gmail.com');
     await expect(procesarPreRegistro(evento, deps)).rejects.toThrow(
       'DOMINIO_NO_PERMITIDO: Usa un correo @espol.demo.test, @ug.demo.test o @ucsg.demo.test.',
     );
-    expect(lecturas.n).toBe(0);
+    expect(estado.llamadas).toBe(0);
+    expect(estado.contador).toBe(0);
     expect(evento.response.autoConfirmUser).toBe(false);
   });
 
@@ -111,26 +121,44 @@ describe('Disparador_Preregistro', () => {
     expect(resultado.response).toEqual({ autoConfirmUser: true, autoVerifyEmail: false, autoVerifyPhone: false });
   });
 
-  it('R2.13 tope en el límite: contador = tope − 1 pasa y contador = tope rechaza', async () => {
-    const debajo = depsPre(299, 300);
-    await expect(procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@ug.demo.test'), debajo.deps)).resolves.toMatchObject({
+  it('R2.13 tope en el límite: con contador = tope − 1 consume la última plaza y el siguiente se rechaza', async () => {
+    const { deps, estado } = depsPre(299, 300);
+    await expect(procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@ug.demo.test'), deps)).resolves.toMatchObject({
       response: { autoConfirmUser: true },
     });
+    expect(estado.contador).toBe(300);
 
-    const lleno = depsPre(300, 300);
-    const evento = eventoPre('PreSignUp_SignUp', 'ana@ug.demo.test');
-    await expect(procesarPreRegistro(evento, lleno.deps)).rejects.toThrow(
+    const evento = eventoPre('PreSignUp_SignUp', 'luis@ug.demo.test');
+    await expect(procesarPreRegistro(evento, deps)).rejects.toThrow(
       'TOPE_REGISTROS: El cupo de cuentas de la demo está agotado.',
     );
     expect(evento.response.autoConfirmUser).toBe(false);
+    expect(estado.contador).toBe(300);
   });
 
-  it('R2.4 PreSignUp_AdminCreateUser (seed) valida el dominio pero no autoconfirma ni lee el tope', async () => {
-    const { deps, lecturas } = depsPre(300, 300);
+  it('R2.13 tope 0 rechaza siempre con TOPE_REGISTROS', async () => {
+    const { deps, estado } = depsPre(0, 0);
+    await expect(procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@ug.demo.test'), deps)).rejects.toThrow(
+      /^TOPE_REGISTROS: /,
+    );
+    expect(estado.contador).toBe(0);
+  });
+
+  it('R2.13 un error al reservar la plaza se propaga sin autoconfirmar', async () => {
+    const { deps } = depsPre(0);
+    const evento = eventoPre('PreSignUp_SignUp', 'ana@ug.demo.test');
+    await expect(
+      procesarPreRegistro(evento, { ...deps, reservarPlazaRegistro: async () => Promise.reject(errorAws('InternalServerError')) }),
+    ).rejects.toThrow('InternalServerError');
+    expect(evento.response.autoConfirmUser).toBe(false);
+  });
+
+  it('R2.4 PreSignUp_AdminCreateUser (seed) valida el dominio pero no autoconfirma ni consume plaza', async () => {
+    const { deps, estado } = depsPre(300, 300);
     const evento = eventoPre('PreSignUp_AdminCreateUser', 'org@ucsg.demo.test');
     const resultado = await procesarPreRegistro(evento, deps);
     expect(resultado.response).toEqual({ autoConfirmUser: false, autoVerifyEmail: false, autoVerifyPhone: false });
-    expect(lecturas.n).toBe(0);
+    expect(estado.llamadas).toBe(0);
 
     await expect(
       procesarPreRegistro(eventoPre('PreSignUp_AdminCreateUser', 'org@ucsg.edu.ec'), deps),
@@ -138,11 +166,11 @@ describe('Disparador_Preregistro', () => {
   });
 
   it('R2.4 otros orígenes devuelven el evento sin cambios', async () => {
-    const { deps, lecturas } = depsPre(0);
+    const { deps, estado } = depsPre(0);
     const evento = eventoPre('PreSignUp_ExternalProvider', 'ana@gmail.com');
     const copia = structuredClone(evento);
     expect(await procesarPreRegistro(evento, deps)).toEqual(copia);
-    expect(lecturas.n).toBe(0);
+    expect(estado.llamadas).toBe(0);
   });
 
   it('R16.10 los logs no incluyen el correo', async () => {
@@ -155,8 +183,8 @@ describe('Disparador_Preregistro', () => {
 });
 
 describe('Disparador_Postconfirmacion', () => {
-  it('R2.5 R2.11 crea el Registro_Cuenta con la Universidad del dominio y Rol ESTUDIANTE y sube el contador', async () => {
-    const { deps, cuentas, estado } = depsPost();
+  it('R2.5 R2.11 crea el Registro_Cuenta con la Universidad del dominio y Rol ESTUDIANTE', async () => {
+    const { deps, cuentas } = depsPost();
     const evento = eventoPost('PostConfirmation_ConfirmSignUp');
     expect(await procesarPostConfirmacion(evento, deps)).toBe(evento);
     expect(cuentas.get('sub-ana')).toEqual({
@@ -170,22 +198,29 @@ describe('Disparador_Postconfirmacion', () => {
       esDemo: false,
       creadoPorRegistro: true,
     });
-    expect(estado.contador).toBe(1);
   });
 
-  it('R2.5 repetida sobre la misma cuenta no duplica ni sube el contador', async () => {
-    const { deps, cuentas, estado } = depsPost();
+  it('R2.5 repetida sobre la misma cuenta no la duplica', async () => {
+    const { deps, cuentas } = depsPost();
     await procesarPostConfirmacion(eventoPost('PostConfirmation_ConfirmSignUp'), deps);
     await procesarPostConfirmacion(eventoPost('PostConfirmation_ConfirmSignUp'), deps);
     expect(cuentas.size).toBe(1);
-    expect(estado.contador).toBe(1);
   });
 
   it('R2.11 otros orígenes no hacen nada', async () => {
-    const { deps, cuentas, estado } = depsPost();
+    const { deps, cuentas } = depsPost();
     await procesarPostConfirmacion(eventoPost('PostConfirmation_ConfirmForgotPassword'), deps);
     expect(cuentas.size).toBe(0);
-    expect(estado.contador).toBe(0);
+  });
+
+  it('R2.5 si no puede escribir el Registro_Cuenta registra el error sin datos personales y lo relanza', async () => {
+    const { deps, logs } = depsPost();
+    const fallo = errorAws('InternalServerError');
+    await expect(
+      procesarPostConfirmacion(eventoPost('PostConfirmation_ConfirmSignUp'), { ...deps, registrarCuenta: async () => Promise.reject(fallo) }),
+    ).rejects.toBe(fallo);
+    expect(logs).toEqual([expect.objectContaining({ nivel: 'error', resultado: 'ERROR', tipoError: 'InternalServerError' })]);
+    expect(JSON.stringify(logs)).not.toMatch(/ana|pérez|sub-ana|@/i);
   });
 
   it('R2.2 un dominio no permitido falla sin crear la cuenta', async () => {
@@ -211,5 +246,77 @@ describe('Disparador_Postconfirmacion', () => {
     expect(logs[0]).toMatchObject({ evento: 'disparador', disparador: 'POST_CONFIRMACION', resultado: 'CREADA' });
     const texto = JSON.stringify(logs);
     expect(texto).not.toMatch(/ana|pérez|sub-ana|@/i);
+  });
+});
+
+describe('registradorCuentaDynamo: reintentos', () => {
+  const registro: RegistroCuenta = {
+    sub: 'sub-ana',
+    universidad: 'UG',
+    rol: 'ESTUDIANTE',
+    correo: 'ana@ug.demo.test',
+    nombre: 'Ana',
+    apellido: 'Pérez',
+    intereses: [],
+    esDemo: false,
+    creadoPorRegistro: true,
+  };
+
+  /** Cliente que responde con la secuencia de resultados indicada (un error o `ok`). */
+  function clienteSecuencia(respuestas: Array<Error | 'ok'>) {
+    const envios: unknown[] = [];
+    const cliente = {
+      send: async (comando: unknown) => {
+        envios.push(comando);
+        const r = respuestas.shift();
+        if (r === undefined) throw new Error('sin más respuestas');
+        if (r !== 'ok') throw r;
+        return {};
+      },
+    } as unknown as DynamoDBDocumentClient;
+    return { cliente, envios };
+  }
+
+  it('R2.5 reintenta un error transitorio y crea la cuenta', async () => {
+    const { cliente, envios } = clienteSecuencia([errorAws('ProvisionedThroughputExceededException'), 'ok']);
+    const esperas = { n: 0 };
+    const registrar = registradorCuentaDynamo(cliente, 'Tabla', async () => {
+      esperas.n++;
+    });
+    expect(await registrar(registro)).toBe('CREADA');
+    expect(envios).toHaveLength(2);
+    expect(esperas.n).toBe(1);
+  });
+
+  it('R2.5 un reintento tras una escritura que sí llegó a aplicarse devuelve EXISTENTE', async () => {
+    const { cliente } = clienteSecuencia([errorAws('TimeoutError'), errorAws('ConditionalCheckFailedException')]);
+    expect(await registradorCuentaDynamo(cliente, 'Tabla', async () => undefined)(registro)).toBe('EXISTENTE');
+  });
+
+  it('R2.5 relanza tras agotar los reintentos', async () => {
+    const respuestas = Array.from({ length: MAX_REINTENTOS_REGISTRO + 1 }, () =>
+      errorAws('InternalServerError', { $metadata: { httpStatusCode: 500 } }),
+    );
+    const { cliente, envios } = clienteSecuencia(respuestas);
+    await expect(registradorCuentaDynamo(cliente, 'Tabla', async () => undefined)(registro)).rejects.toThrow(
+      'InternalServerError',
+    );
+    expect(envios).toHaveLength(MAX_REINTENTOS_REGISTRO + 1);
+  });
+
+  it('R2.5 no reintenta un error no transitorio', async () => {
+    const { cliente, envios } = clienteSecuencia([errorAws('AccessDeniedException', { $metadata: { httpStatusCode: 400 } })]);
+    await expect(registradorCuentaDynamo(cliente, 'Tabla', async () => undefined)(registro)).rejects.toThrow(
+      'AccessDeniedException',
+    );
+    expect(envios).toHaveLength(1);
+  });
+
+  it('R2.5 clasifica los errores transitorios', () => {
+    expect(esErrorTransitorio(errorAws('ThrottlingException'))).toBe(true);
+    expect(esErrorTransitorio(errorAws('Desconocido', { $retryable: {} }))).toBe(true);
+    expect(esErrorTransitorio(errorAws('Desconocido', { $metadata: { httpStatusCode: 503 } }))).toBe(true);
+    expect(esErrorTransitorio(errorAws('ValidationException', { $metadata: { httpStatusCode: 400 } }))).toBe(false);
+    expect(esErrorTransitorio('texto')).toBe(false);
   });
 });

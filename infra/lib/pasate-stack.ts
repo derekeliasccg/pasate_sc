@@ -152,11 +152,11 @@ export class PasateStack extends Stack {
       entorno: entornoDisparadores,
       descripcion: 'Disparador_Preregistro: dominio demo y Tope_Registros',
     });
-    // Solo lee el contador de registros (Req. 16.7).
+    // Solo reserva plazas con un UpdateItem condicional sobre el contador de registros (Req. 2.13, 16.7).
     this.funcionPreRegistro.addToRolePolicy(
       new iam.PolicyStatement({
-        sid: 'LeerContadorRegistros',
-        actions: ['dynamodb:GetItem'],
+        sid: 'ReservarPlazaRegistro',
+        actions: ['dynamodb:UpdateItem'],
         resources: [this.tabla.tableArn],
         conditions: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['COUNTER#REGISTROS'] } },
       }),
@@ -169,13 +169,13 @@ export class PasateStack extends Stack {
       entorno: entornoDisparadores,
       descripcion: 'Disparador_Postconfirmacion: crea el Registro_Cuenta',
     });
-    // Transacción Put USER#sub + Update COUNTER#REGISTROS; IAM autoriza cada operación por separado.
+    // Solo el PutItem condicional de USER#sub; el contador ya no se toca aquí (Req. 16.7).
     this.funcionPostConfirmacion.addToRolePolicy(
       new iam.PolicyStatement({
         sid: 'CrearRegistroCuenta',
-        actions: ['dynamodb:PutItem', 'dynamodb:UpdateItem'],
+        actions: ['dynamodb:PutItem'],
         resources: [this.tabla.tableArn],
-        conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['USER#*', 'COUNTER#REGISTROS'] } },
+        conditions: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['USER#*'] } },
       }),
     );
 

@@ -1,5 +1,5 @@
 // Disparadores de Cognito contra DynamoDB Local (Req. 18.8). Requiere `npm run local:db`.
-// Usa los adaptadores reales (`lectorContadorDynamo`, `registradorCuentaDynamo`) sobre una tabla
+// Usa los adaptadores reales (`reservadorPlazaDynamo`, `registradorCuentaDynamo`) sobre una tabla
 // temporal; no se habla con AWS.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ import { crearClienteDocumento, crearClienteDynamo, type ConfigDynamo } from '..
 import { clave, contadorRegistrosAItem, cuentaAItem } from '../src/repositorio/items';
 import { borrarTabla, crearTablaSiNoExiste } from '../src/repositorio/tabla';
 import { procesarPostConfirmacion, registradorCuentaDynamo, type DependenciasPostConfirmacion } from '../src/triggers/postConfirmacion';
-import { lectorContadorDynamo, procesarPreRegistro, type DependenciasPreRegistro } from '../src/triggers/preRegistro';
+import { procesarPreRegistro, reservadorPlazaDynamo, type DependenciasPreRegistro } from '../src/triggers/preRegistro';
 import type { EventoPostConfirmacion, EventoPreRegistro } from '../src/triggers/tipos';
 import { endpointDynamoPruebas } from './apoyo/dynamoLocal';
 
@@ -23,8 +23,12 @@ const TOPE = 3;
 
 let cliente: DynamoDBClient;
 let doc: DynamoDBDocumentClient;
-let depsPre: DependenciasPreRegistro;
 let depsPost: DependenciasPostConfirmacion;
+
+/** Dependencias reales del pre-registro con el tope indicado. */
+function depsPre(tope = TOPE): DependenciasPreRegistro {
+  return { reservarPlazaRegistro: reservadorPlazaDynamo(doc, config.tabla), tope, log: () => undefined };
+}
 
 const BASE = {
   version: '1',
@@ -71,11 +75,20 @@ async function contarItems(): Promise<number> {
   return r.Count ?? 0;
 }
 
+/** Desenlace de un pre-registro: `ADMITIDO` o el código del rechazo. */
+async function desenlacePre(email: string, deps: DependenciasPreRegistro): Promise<string> {
+  try {
+    const r = await procesarPreRegistro(eventoPre('PreSignUp_SignUp', email), deps);
+    return r.response.autoConfirmUser ? 'ADMITIDO' : 'SIN_CONFIRMAR';
+  } catch (e) {
+    return (e instanceof Error ? e.message : String(e)).split(':')[0] ?? '';
+  }
+}
+
 beforeAll(async () => {
   cliente = crearClienteDynamo(config, { maxAttempts: 1 });
   await crearTablaSiNoExiste(cliente, config.tabla);
   doc = crearClienteDocumento(cliente);
-  depsPre = { leerContadorRegistros: lectorContadorDynamo(doc, config.tabla), tope: TOPE, log: () => undefined };
   depsPost = { registrarCuenta: registradorCuentaDynamo(doc, config.tabla, async () => undefined), log: () => undefined };
 });
 
@@ -93,39 +106,82 @@ afterAll(async () => {
 describe('Disparador_Preregistro contra DynamoDB Local', () => {
   it('R2.2 rechaza un dominio no permitido con DOMINIO_NO_PERMITIDO sin escribir', async () => {
     const antes = await contarItems();
-    await expect(procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@gmail.com'), depsPre)).rejects.toThrow(
+    await expect(procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@gmail.com'), depsPre())).rejects.toThrow(
       /^DOMINIO_NO_PERMITIDO: /,
     );
     expect(await contarItems()).toBe(antes);
     expect(await leerContador()).toBeUndefined();
   });
 
-  it('R2.4 sin contador (0 registros) confirma la Cuenta sin verificar el correo', async () => {
-    const r = await procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@espol.demo.test'), depsPre);
+  it('R2.4 R2.13 sin contador (0 registros) confirma la Cuenta sin verificar el correo y crea el contador en 1', async () => {
+    const r = await procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@espol.demo.test'), depsPre());
     expect(r.response).toEqual({ autoConfirmUser: true, autoVerifyEmail: false, autoVerifyPhone: false });
+    expect(await leerContador()).toBe(1);
+    const item = await doc.send(new GetCommand({ TableName: config.tabla, Key: clave.contadorRegistros(), ConsistentRead: true }));
+    expect(item.Item).toEqual(contadorRegistrosAItem(1));
   });
 
-  it('R2.13 tope en el límite: contador = tope − 1 pasa y contador = tope rechaza', async () => {
+  it('R2.13 tope en el límite: contador = tope − 1 consume la última plaza y el siguiente se rechaza', async () => {
     await fijarContador(TOPE - 1);
-    await expect(procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@ug.demo.test'), depsPre)).resolves.toMatchObject({
+    await expect(procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@ug.demo.test'), depsPre())).resolves.toMatchObject({
       response: { autoConfirmUser: true },
     });
-    await fijarContador(TOPE);
-    await expect(procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@ug.demo.test'), depsPre)).rejects.toThrow(
+    expect(await leerContador()).toBe(TOPE);
+    await expect(procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'luis@ug.demo.test'), depsPre())).rejects.toThrow(
       'TOPE_REGISTROS: El cupo de cuentas de la demo está agotado.',
     );
     expect(await leerContador()).toBe(TOPE);
   });
 
-  it('R2.4 PreSignUp_AdminCreateUser no autoconfirma aunque el tope esté alcanzado', async () => {
+  it('R2.13 tope 0 rechaza sin crear el contador', async () => {
+    await expect(procesarPreRegistro(eventoPre('PreSignUp_SignUp', 'ana@ug.demo.test'), depsPre(0))).rejects.toThrow(
+      /^TOPE_REGISTROS: /,
+    );
+    expect(await leerContador()).toBeUndefined();
+  });
+
+  it('R2.13 un contador no numérico falla cerrado con TOPE_REGISTROS', async () => {
+    await doc.send(new PutCommand({ TableName: config.tabla, Item: { ...contadorRegistrosAItem(0), valor: 'x' } }));
+    expect(await desenlacePre('ana@ug.demo.test', depsPre())).toBe('TOPE_REGISTROS');
+  });
+
+  it('R2.13 con 299 de 300, dos altas simultáneas: una admitida, otra TOPE_REGISTROS y contador final 300', async () => {
+    await fijarContador(299);
+    const deps = depsPre(300);
+    const resultados = await Promise.all([desenlacePre('ana@ug.demo.test', deps), desenlacePre('luis@espol.demo.test', deps)]);
+    expect([...resultados].sort()).toEqual(['ADMITIDO', 'TOPE_REGISTROS']);
+    expect(await leerContador()).toBe(300);
+
+    // La post-confirmación de la cuenta admitida, repetida, no cambia el contador.
+    const correo = resultados[0] === 'ADMITIDO' ? 'ana@ug.demo.test' : 'luis@espol.demo.test';
+    const sub = randomUUID();
+    await procesarPostConfirmacion(eventoPost(sub, correo), depsPost);
+    await procesarPostConfirmacion(eventoPost(sub, correo), depsPost);
+    expect(await leerContador()).toBe(300);
+    expect(await leerCuenta(sub)).toMatchObject({ rol: 'ESTUDIANTE', creadoPorRegistro: true });
+  });
+
+  it('R2.13 veinte altas simultáneas con 5 plazas libres: exactamente 5 admitidas', async () => {
+    await fijarContador(295);
+    const deps = depsPre(300);
+    const resultados = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => desenlacePre(`persona.${i}@ucsg.demo.test`, deps)),
+    );
+    expect(resultados.filter((r) => r === 'ADMITIDO')).toHaveLength(5);
+    expect(resultados.filter((r) => r === 'TOPE_REGISTROS')).toHaveLength(15);
+    expect(await leerContador()).toBe(300);
+  });
+
+  it('R2.4 PreSignUp_AdminCreateUser no autoconfirma ni consume plaza aunque el tope esté alcanzado', async () => {
     await fijarContador(TOPE);
-    const r = await procesarPreRegistro(eventoPre('PreSignUp_AdminCreateUser', 'org@ucsg.demo.test'), depsPre);
+    const r = await procesarPreRegistro(eventoPre('PreSignUp_AdminCreateUser', 'org@ucsg.demo.test'), depsPre());
     expect(r.response.autoConfirmUser).toBe(false);
+    expect(await leerContador()).toBe(TOPE);
   });
 });
 
 describe('Disparador_Postconfirmacion contra DynamoDB Local', () => {
-  it('R2.5 R2.11 crea el Registro_Cuenta con Universidad del dominio y Rol ESTUDIANTE y sube el contador en 1', async () => {
+  it('R2.5 R2.11 crea el Registro_Cuenta con Universidad del dominio y Rol ESTUDIANTE sin tocar el contador', async () => {
     await fijarContador(7);
     const sub = randomUUID();
     await procesarPostConfirmacion(eventoPost(sub, 'Ana@UCSG.demo.test'), depsPost);
@@ -141,23 +197,15 @@ describe('Disparador_Postconfirmacion contra DynamoDB Local', () => {
       creadoPorRegistro: true,
     });
     expect(await leerCuenta(sub)).not.toHaveProperty('clubId');
-    expect(await leerContador()).toBe(8);
+    expect(await leerContador()).toBe(7);
   });
 
-  it('R2.5 crea el contador si no existe', async () => {
+  it('R2.5 no crea el contador si no existe', async () => {
     await procesarPostConfirmacion(eventoPost(randomUUID(), 'luis@ug.demo.test'), depsPost);
-    expect(await leerContador()).toBe(1);
+    expect(await leerContador()).toBeUndefined();
   });
 
-  it('R2.5 repetida sobre la misma cuenta no duplica ni sube el contador', async () => {
-    await fijarContador(0);
-    const sub = randomUUID();
-    await procesarPostConfirmacion(eventoPost(sub, 'ana@espol.demo.test'), depsPost);
-    await procesarPostConfirmacion(eventoPost(sub, 'ana@espol.demo.test'), depsPost);
-    expect(await leerContador()).toBe(1);
-  });
-
-  it('R2.11 no sobrescribe un organizador existente con el mismo sub ni sube el contador', async () => {
+  it('R2.11 no sobrescribe un organizador existente con el mismo sub', async () => {
     await fijarContador(2);
     const sub = randomUUID();
     const organizador: RegistroCuenta = {
@@ -187,11 +235,10 @@ describe('Disparador_Postconfirmacion contra DynamoDB Local', () => {
     expect(await contarItems()).toBe(antes);
   });
 
-  it('R2.5 registros simultáneos de cuentas distintas suben el contador exactamente una vez cada uno', async () => {
-    await fijarContador(0);
+  it('R2.5 confirmaciones simultáneas de cuentas distintas crean cada Registro_Cuenta', async () => {
     const subs = Array.from({ length: 5 }, () => randomUUID());
     await Promise.all(subs.map((s) => procesarPostConfirmacion(eventoPost(s, 'ana@ug.demo.test'), depsPost)));
-    expect(await leerContador()).toBe(5);
     for (const s of subs) expect(await leerCuenta(s)).toMatchObject({ rol: 'ESTUDIANTE', universidad: 'UG' });
+    expect(await leerContador()).toBeUndefined();
   });
 });

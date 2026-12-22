@@ -46,26 +46,54 @@ export function universidadDeCorreo(correo: string): Universidad | null {
   return Object.hasOwn(DOMINIOS_PERMITIDOS, dominio) ? (DOMINIOS_PERMITIDOS[dominio] ?? null) : null;
 }
 
+/** Motivos de rechazo del correo de un auto-registro. */
+export type CodigoRechazoCorreo = 'DOMINIO_NO_PERMITIDO';
+
+export type ResultadoCorreoAutoRegistro =
+  | { ok: true; universidad: Universidad }
+  | { ok: false; codigo: CodigoRechazoCorreo; mensaje: string };
+
 export type ResultadoAutoRegistro =
   | { ok: true; universidad: Universidad }
-  | { ok: false; codigo: 'DOMINIO_NO_PERMITIDO' | 'TOPE_REGISTROS'; mensaje: string };
+  | { ok: false; codigo: CodigoRechazoCorreo | 'TOPE_REGISTROS'; mensaje: string };
 
 /**
- * Decide si se admite un auto-registro: primero el dominio y después el Tope_Registros.
- * Se rechaza cuando `contadorActual >= tope` (Req. 2.13). Un contador inválido o negativo
- * cuenta como 0; un tope inválido se trata como alcanzado (falla cerrado).
+ * Comprobaciones del correo de un auto-registro que no dependen del Tope_Registros. El
+ * Disparador_Preregistro las ejecuta antes de reservar la plaza, para no gastar plazas en
+ * registros que se iban a rechazar de todos modos.
  */
-export function validarAutoRegistro(correo: string, contadorActual: number, tope: number): ResultadoAutoRegistro {
+export function validarCorreoAutoRegistro(correo: string): ResultadoCorreoAutoRegistro {
   const universidad = universidadDeCorreo(correo);
   if (universidad === null) {
     return { ok: false, codigo: 'DOMINIO_NO_PERMITIDO', mensaje: MENSAJE_DOMINIO_NO_PERMITIDO };
   }
+  return { ok: true, universidad };
+}
+
+/**
+ * `true` si con `contadorActual` Cuentas creadas por registro todavía cabe una más bajo `tope`
+ * (Req. 2.13): `contadorActual < tope`. Un contador inválido o negativo cuenta como 0; un tope
+ * que no es un entero ≥ 0 se trata como alcanzado (falla cerrado).
+ */
+export function quedaPlazaRegistro(contadorActual: number, tope: number): boolean {
   const contador = Number.isFinite(contadorActual) && contadorActual > 0 ? contadorActual : 0;
-  const topeValido = Number.isInteger(tope) && tope >= 0;
-  if (!topeValido || contador >= tope) {
+  return Number.isSafeInteger(tope) && tope >= 0 && contador < tope;
+}
+
+/**
+ * Decide si se admite un auto-registro: primero el correo ({@link validarCorreoAutoRegistro}) y
+ * después el Tope_Registros ({@link quedaPlazaRegistro}). Es una decisión pura sobre un contador
+ * leído: quien la use para admitir debe consumir la plaza de forma atómica (como hace el
+ * Disparador_Preregistro con un `UpdateItem` condicional), o dos altas simultáneas podrían
+ * superar el tope.
+ */
+export function validarAutoRegistro(correo: string, contadorActual: number, tope: number): ResultadoAutoRegistro {
+  const correoValido = validarCorreoAutoRegistro(correo);
+  if (!correoValido.ok) return correoValido;
+  if (!quedaPlazaRegistro(contadorActual, tope)) {
     return { ok: false, codigo: 'TOPE_REGISTROS', mensaje: MENSAJE_TOPE_REGISTROS };
   }
-  return { ok: true, universidad };
+  return correoValido;
 }
 
 /**

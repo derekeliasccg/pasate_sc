@@ -31,7 +31,7 @@ import type { Enviador } from './aws';
 import { validarContrasenaDemo } from './cli';
 import {
   claveTexto,
-  escribirLotes,
+  escribirItemsSeed,
   itemsDeDatos,
   listarClaves,
   vaciarTabla,
@@ -169,11 +169,7 @@ export async function sembrarAws(deps: DependenciasSeedAws, o: OpcionesSeedAws):
         'Para volver al estado inicial usa `npm run reset:aws`.',
     );
   }
-  await escribirLotes(
-    deps.doc,
-    deps.tabla,
-    items.map((Item) => ({ PutRequest: { Item } })),
-  );
+  await escribirItemsSeed(deps.doc, deps.tabla, items);
   return {
     clubes: datos.clubes.length,
     cuentas: datos.cuentas.length,

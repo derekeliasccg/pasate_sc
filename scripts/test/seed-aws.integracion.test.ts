@@ -6,7 +6,7 @@ import type { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { PutCommand, ScanCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { crearClienteDocumento } from '@pasate/api/config';
 import { RepositorioDynamo } from '@pasate/api/dynamo';
-import { cuentaAItem } from '@pasate/api/items';
+import { contadorRegistrosAItem, cuentaAItem } from '@pasate/api/items';
 import { borrarTabla, crearTablaSiNoExiste } from '@pasate/api/tabla';
 import type { Evento } from '@pasate/core';
 import { crearDatosDemo, ID_CUENTA, ID_EVENTO } from '../datos-demo';
@@ -74,6 +74,13 @@ describe('seed y reset de AWS (Cognito simulado + DynamoDB Local)', () => {
     await sembrarAws(deps(), { ahora: AHORA, contrasena: CONTRASENA });
     expect(await estado()).toEqual(inicial);
     expect(cognito.usuarios.size).toBe(datos.cuentas.length);
+  });
+
+  it('R2.13 volver a sembrar no baja el contador del Tope_Registros', async () => {
+    await doc.send(new PutCommand({ TableName: tabla, Item: contadorRegistrosAItem(4) }));
+    await sembrarAws(deps(), { ahora: AHORA, contrasena: CONTRASENA });
+    expect((await estado()).find((i) => i.PK === 'COUNTER#REGISTROS')).toMatchObject({ valor: 4 });
+    await doc.send(new PutCommand({ TableName: tabla, Item: contadorRegistrosAItem(0) }));
   });
 
   it('R4.4 sobrescribe un Registro_Cuenta de Estudiante que ocupaba el sub de una Cuenta_Demo', async () => {

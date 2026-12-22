@@ -1,22 +1,34 @@
 // Disparador_Postconfirmacion de Cognito (Req. 2.5, 2.11).
 // Solo para `PostConfirmation_ConfirmSignUp`: crea el Registro_Cuenta con Rol ESTUDIANTE y la
-// Universidad del dominio (`registroDesdeAutoRegistro` del core) e incrementa el contador de
-// registros, en una sola transacción:
-//   [0] Put USER#sub / PERFIL con `attribute_not_exists(PK)`: nunca sobrescribe una cuenta
-//       existente (p. ej. un organizador del seed con el mismo sub).
-//   [1] Update COUNTER#REGISTROS / TOTAL con `ADD valor :uno`.
-// Si la cuenta ya existía, la transacción se cancela entera: no se duplica ni sube el contador.
+// Universidad del dominio (`registroDesdeAutoRegistro` del core) con un `PutItem` condicional
+// `attribute_not_exists(PK)`: nunca sobrescribe una cuenta existente (p. ej. un organizador del
+// seed) y repetirlo sobre la misma cuenta no duplica nada.
+//
+// No toca el contador del Tope_Registros: la plaza ya se consumió de forma atómica en el
+// Disparador_Preregistro (revisión de Codex 9.1). Repetir esta confirmación no cambia el contador.
+//
+// Cuenta confirmada sin Registro_Cuenta: ante errores transitorios de DynamoDB (además de los
+// reintentos del SDK) se reintenta hasta `MAX_REINTENTOS_REGISTRO` veces; si aun así no se puede
+// escribir, se registra un log sin datos personales y se relanza el error, para que Cognito
+// devuelva el fallo al cliente y la alarma de errores de Lambda avise. Caso residual: Cognito ya
+// confirmó la Cuenta antes de invocar este disparador, así que queda una Cuenta sin
+// Registro_Cuenta; la Pasate_API le responde 403 `CUENTA_SIN_REGISTRO` y `npm run reset:aws`
+// la borra (no es una Cuenta_Demo).
+//
 // Otros orígenes (p. ej. `PostConfirmation_ConfirmForgotPassword`) no hacen nada.
-import { TransactWriteCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { PutCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { registroDesdeAutoRegistro, type RegistroCuenta } from '@pasate/core';
 import { configDynamoDesdeEntorno, crearClienteDocumento, crearClienteDynamo } from '../repositorio/config';
-import { clave, cuentaAItem } from '../repositorio/items';
+import { cuentaAItem } from '../repositorio/items';
 import { crearLoggerJson, hashSub, type Logger } from '../log';
 import { esperarReintentoAleatorio } from '../reintentos';
 import type { EventoPostConfirmacion } from './tipos';
 
-/** Reintentos ante `TransactionConflict` después del primer intento (como en la reserva). */
-export const MAX_REINTENTOS_REGISTRO = 5;
+/**
+ * Reintentos ante errores transitorios después del primer intento. Pocos, porque Cognito espera
+ * como máximo 5 segundos la respuesta del disparador.
+ */
+export const MAX_REINTENTOS_REGISTRO = 2;
 
 export type ResultadoRegistroCuenta = 'CREADA' | 'EXISTENTE';
 
@@ -25,54 +37,51 @@ export interface DependenciasPostConfirmacion {
   log: Logger;
 }
 
-type MotivoCancelacion = { Code?: string };
+/** Errores de DynamoDB o de red que pueden desaparecer al repetir la misma escritura. */
+const ERRORES_TRANSITORIOS = new Set([
+  'ProvisionedThroughputExceededException',
+  'ThrottlingException',
+  'RequestLimitExceeded',
+  'InternalServerError',
+  'ServiceUnavailable',
+  'TimeoutError',
+  'RequestTimeout',
+  'RequestTimeoutException',
+]);
 
-function codigosCancelacion(error: unknown): string[] {
-  if (!(error instanceof Error) || error.name !== 'TransactionCanceledException') return [];
-  return ((error as { CancellationReasons?: MotivoCancelacion[] }).CancellationReasons ?? []).map((m) => m.Code ?? '');
-}
-
-function esConflicto(error: unknown): boolean {
-  if (error instanceof Error && error.name === 'TransactionConflictException') return true;
-  return codigosCancelacion(error).includes('TransactionConflict');
+/** `true` si el error es transitorio: por nombre, por estado HTTP 5xx o porque el SDK lo marca como reintentable. */
+export function esErrorTransitorio(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const e = error as { name?: unknown; $retryable?: unknown; $metadata?: { httpStatusCode?: unknown } };
+  if (typeof e.name === 'string' && ERRORES_TRANSITORIOS.has(e.name)) return true;
+  if (e.$retryable) return true;
+  const estado = e.$metadata?.httpStatusCode;
+  return typeof estado === 'number' && estado >= 500;
 }
 
 /**
- * Escribe el Registro_Cuenta y sube el contador en una transacción. Ante conflictos de
- * transacción (registros simultáneos sobre el mismo contador) reintenta con espera aleatoria.
+ * Escribe el Registro_Cuenta con `attribute_not_exists(PK)`. La condición hace la escritura
+ * idempotente, así que reintentarla tras un error transitorio es seguro: si el primer intento sí
+ * llegó a escribir, el reintento devuelve `EXISTENTE`.
  */
 export function registradorCuentaDynamo(
-  doc: DynamoDBDocumentClient,
+  doc: Pick<DynamoDBDocumentClient, 'send'>,
   tabla: string,
   esperar: () => Promise<void> = esperarReintentoAleatorio,
 ): (r: RegistroCuenta) => Promise<ResultadoRegistroCuenta> {
   return async (registro) => {
-    const comando = new TransactWriteCommand({
-      TransactItems: [
-        {
-          Put: {
-            TableName: tabla,
-            Item: cuentaAItem(registro),
-            ConditionExpression: 'attribute_not_exists(PK)',
-          },
-        },
-        {
-          Update: {
-            TableName: tabla,
-            Key: clave.contadorRegistros(),
-            UpdateExpression: 'SET entidad = if_not_exists(entidad, :entidad) ADD valor :uno',
-            ExpressionAttributeValues: { ':entidad': 'CONTADOR', ':uno': 1 },
-          },
-        },
-      ],
+    const comando = new PutCommand({
+      TableName: tabla,
+      Item: cuentaAItem(registro),
+      ConditionExpression: 'attribute_not_exists(PK)',
     });
     for (let intento = 0; ; intento++) {
       try {
         await doc.send(comando);
         return 'CREADA';
       } catch (error) {
-        if (codigosCancelacion(error)[0] === 'ConditionalCheckFailed') return 'EXISTENTE';
-        if (!esConflicto(error) || intento >= MAX_REINTENTOS_REGISTRO) throw error;
+        if (error instanceof Error && error.name === 'ConditionalCheckFailedException') return 'EXISTENTE';
+        if (!esErrorTransitorio(error) || intento >= MAX_REINTENTOS_REGISTRO) throw error;
         await esperar();
       }
     }
@@ -107,6 +116,7 @@ export async function procesarPostConfirmacion(
     const resultado = await deps.registrarCuenta(registro);
     deps.log({ ...base, resultado });
   } catch (error) {
+    // Cuenta confirmada sin Registro_Cuenta: solo el hash del sub y el nombre del error.
     deps.log({
       ...base,
       nivel: 'error',

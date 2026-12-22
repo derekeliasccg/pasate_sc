@@ -1,5 +1,5 @@
 // Prueba de propiedad del Disparador_Preregistro frente al dominio del correo (Req. 2.2, 2.5, 17.3).
-// Las dependencias (contador y log) están en memoria; no se usa AWS ni DynamoDB Local.
+// Las dependencias (reserva de plaza y log) están en memoria; no se usa AWS ni DynamoDB Local.
 // El oráculo es independiente del código bajo prueba: tabla literal de los tres dominios demo y
 // comparación en minúsculas del texto que sigue a la única `@`. Los generadores repiten los de
 // `packages/core/src/dominios.propiedades.test.ts` para que cada archivo sea autónomo.
@@ -97,7 +97,14 @@ type Desenlace = { aceptado: true; evento: EventoPreRegistro } | { aceptado: fal
 
 async function ejecutar(correo: string, contador: number, tope: number): Promise<Desenlace> {
   const logs: EntradaLog[] = [];
-  const deps = { leerContadorRegistros: async () => contador, tope, log: (e: EntradaLog) => logs.push(e) };
+  // Plaza en memoria con la semántica del `UpdateItem` condicional: admite si contador < tope.
+  let valor = contador;
+  const reservarPlazaRegistro = async (t: number) => {
+    if (valor >= t) return false;
+    valor++;
+    return true;
+  };
+  const deps = { reservarPlazaRegistro, tope, log: (e: EntradaLog) => logs.push(e) };
   try {
     return { aceptado: true, evento: await procesarPreRegistro(eventoSignUp(correo), deps) };
   } catch (e) {

@@ -104,15 +104,15 @@ sequenceDiagram
   W->>W: Validar formulario con esquema zod (core)
   W->>G: signUp(correo, contraseña, nombre, apellido)
   G->>P: PreSignUp_SignUp
-  P->>D: GetItem COUNTER#REGISTROS
-  P->>P: universidadDeCorreo(correo) y tope
+  P->>P: validarCorreoAutoRegistro(correo)
+  P->>D: UpdateItem COUNTER#REGISTROS +1 si valor < tope
   alt dominio no permitido o tope alcanzado
     P-->>G: Error "DOMINIO_NO_PERMITIDO" / "TOPE_REGISTROS"
     G-->>W: UserLambdaValidationException
   else permitido
     P-->>G: autoConfirmUser = true
     G->>Q: PostConfirmation_ConfirmSignUp
-    Q->>D: Put USER#sub (si no existe) + ADD contador
+    Q->>D: Put USER#sub (si no existe)
     G-->>W: registro completo
     W->>G: signIn (SRP)
     W->>A: PUT /yo/perfil (carrera, semestre)
@@ -302,8 +302,8 @@ Middleware, en orden: `idSolicitud` (UUID por solicitud, en cabecera `x-id-solic
 
 #### Disparadores de Cognito
 
-- `triggers/preRegistro.ts`: para `PreSignUp_SignUp`, comprueba `universidadDeCorreo` y el contador de registros contra `PASATE_TOPE_REGISTROS` (300 por defecto). Si no pasa, lanza `Error('DOMINIO_NO_PERMITIDO: …')` o `Error('TOPE_REGISTROS: …')`; si pasa, fija `autoConfirmUser = true`. Para `PreSignUp_AdminCreateUser` (seed) solo valida el dominio. No marca el correo como verificado.
-- `triggers/postConfirmacion.ts`: solo para `PostConfirmation_ConfirmSignUp`. Escribe `Registro_Cuenta` con `attribute_not_exists(PK)`, así que nunca sobrescribe un organizador del seed, e incrementa el contador con `ADD`.
+- `triggers/preRegistro.ts`: para `PreSignUp_SignUp`, primero valida el correo (`validarCorreoAutoRegistro`) y después reserva la plaza con un `UpdateItem` condicional atómico sobre `COUNTER#REGISTROS` (`SET valor = if_not_exists(valor, 0) + 1` si `attribute_not_exists(valor) OR valor < tope`, con `PASATE_TOPE_REGISTROS`, 300 por defecto). Si no pasa, lanza `Error('DOMINIO_NO_PERMITIDO: …')` o `Error('TOPE_REGISTROS: …')`; si pasa, fija `autoConfirmUser = true`. Para `PreSignUp_AdminCreateUser` (seed) solo valida el dominio y no consume plaza. No marca el correo como verificado. El contador cuenta altas admitidas: un alta admitida que Cognito o la post-confirmación no completan deja la plaza consumida (se puede perder una plaza, nunca superar el tope); `reset:aws` lo vuelve a 0.
+- `triggers/postConfirmacion.ts`: solo para `PostConfirmation_ConfirmSignUp`. Escribe `Registro_Cuenta` con `attribute_not_exists(PK)`, así que nunca sobrescribe un organizador del seed; no toca el contador. Reintenta los errores transitorios y, si no puede escribir, registra el error sin datos personales y lo relanza. Si la Cuenta ya quedó confirmada sin Registro_Cuenta, la API le responde 403 `CUENTA_SIN_REGISTRO` y `reset:aws` la borra.
 
 ### `@pasate/web`
 
@@ -341,7 +341,7 @@ Una pila `PasateStack` (demo; sin protección de terminación para permitir `cdk
 | `cognito.UserPool` | `selfSignUpEnabled`, `signInAliases.email`, `given_name`/`family_name` requeridos, política de contraseña (10, minúscula, dígito), `accountRecovery: NONE`, `featurePlan: LITE`, triggers pre/post, `RemovalPolicy.DESTROY` |
 | `UserPoolClient` | sin secreto, `authFlows.userSrp`, `preventUserExistenceErrors`, `enableTokenRevocation`, acceso e ID 60 min, refresco 8 h, `writeAttributes`/`readAttributes` solo `email`, `givenName`, `familyName` |
 | `NodejsFunction` x3 | Node.js 22, arm64, esbuild, `LogGroup` propio con retención de 14 días. API: 512 MB, 10 s. Triggers: 256 MB, 5 s |
-| IAM | API: `GetItem`, `PutItem`, `UpdateItem`, `Query`, `BatchGetItem`, `Scan` y `TransactWriteItems` (implícito en las acciones) sobre la tabla y sus índices. Pre-registro: `GetItem` con `dynamodb:LeadingKeys = COUNTER#REGISTROS`. Post-confirmación: `PutItem` y `UpdateItem` con `LeadingKeys` en `USER#*` y `COUNTER#REGISTROS` |
+| IAM | API: `GetItem`, `PutItem`, `UpdateItem`, `Query`, `BatchGetItem`, `Scan` y `TransactWriteItems` (implícito en las acciones) sobre la tabla y sus índices. Pre-registro: `UpdateItem` con `dynamodb:LeadingKeys = COUNTER#REGISTROS`. Post-confirmación: `PutItem` con `LeadingKeys` en `USER#*` |
 | `apigwv2.HttpApi` | `HttpJwtAuthorizer` (emisor del pool, audiencia = client id) como autorizador por defecto, salvo `GET /salud`; CORS solo para el dominio de Amplify; `$default` con throttling (tasa 20 rps, ráfaga 40); logs de acceso sin IP de origen |
 | `amplify.CfnApp` + `CfnBranch main` | Plataforma `WEB`; regla SPA (`/<*>` → `/index.html` 200 para rutas sin extensión); `customHeaders` con CSP (`default-src 'self'; connect-src 'self' <api> https://cognito-idp.us-east-1.amazonaws.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`), HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy` |
 | `cloudwatch.Alarm` x2 + `sns.Topic` | API `5xx` ≥ 1 en 5 min y `Errors` de Lambda ≥ 1 en 5 min. Suscripción de correo desde el contexto `alertEmail`, que no se guarda en el repo |

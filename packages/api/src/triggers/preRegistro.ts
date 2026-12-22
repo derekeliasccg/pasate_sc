@@ -1,16 +1,35 @@
 // Disparador_Preregistro de Cognito (Req. 2.2, 2.4, 2.13).
-// - `PreSignUp_SignUp`: valida el dominio y el Tope_Registros con `validarAutoRegistro` del core y,
-//   si pasa, confirma la Cuenta sin verificar el correo (`autoConfirmUser`, nunca `autoVerifyEmail`).
-// - `PreSignUp_AdminCreateUser` (seed): solo valida el dominio; no autoconfirma.
+// - `PreSignUp_SignUp`: valida el correo con `validarCorreoAutoRegistro` del core y, si pasa,
+//   reserva una plaza del Tope_Registros con una sola escritura condicional y atómica sobre
+//   `COUNTER#REGISTROS / TOTAL`. Si la plaza se reserva, confirma la Cuenta sin verificar el correo
+//   (`autoConfirmUser`, nunca `autoVerifyEmail`).
+// - `PreSignUp_AdminCreateUser` (seed): solo valida el dominio; no autoconfirma ni consume plaza.
 // - Otros orígenes: devuelve el evento sin cambios.
 // Para rechazar, lanza `Error('<CODIGO>: <mensaje>')`; Cognito lo entrega a la web como
 // `UserLambdaValidationException` con ese texto.
-import { GetCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+//
+// Tope_Registros sin carreras (revisión de Codex 9.1). Leer el contador aquí e incrementarlo en
+// la post-confirmación dejaba una ventana: con 299 de 300, dos altas simultáneas leían 299 y
+// terminaban en 301. Ahora la plaza se consume aquí con
+//   SET valor = if_not_exists(valor, 0) + 1   si   attribute_not_exists(valor) OR valor < tope
+// y DynamoDB serializa las escrituras sobre un mismo ítem, así que el contador nunca supera el tope.
+// La post-confirmación ya no toca el contador.
+//
+// Consecuencia aceptada: el contador cuenta altas ADMITIDAS por este disparador, no Cuentas
+// confirmadas. Si Cognito rechaza el alta después de este disparador (Cognito no documenta si
+// valida la política de contraseña o el correo duplicado antes o después de invocarlo, así que se
+// asume lo peor) o la post-confirmación falla, esa plaza queda consumida. Es el lado seguro para
+// una demo: se puede perder alguna plaza, nunca superar el tope. Validar el formulario en la web
+// antes de llamar a Cognito reduce esos casos, y `npm run reset:aws` borra los usuarios
+// registrados y vuelve a poner el contador en 0. La Identidad_Local (tarea 11.1) debe consumir la
+// plaza con este mismo `reservadorPlazaDynamo`, no con una lectura seguida de una escritura.
+import { UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import {
   interpretarTopeRegistros,
   MENSAJE_DOMINIO_NO_PERMITIDO,
+  MENSAJE_TOPE_REGISTROS,
   universidadDeCorreo,
-  validarAutoRegistro,
+  validarCorreoAutoRegistro,
 } from '@pasate/core';
 import { configDynamoDesdeEntorno, crearClienteDocumento, crearClienteDynamo } from '../repositorio/config';
 import { clave } from '../repositorio/items';
@@ -18,18 +37,44 @@ import { crearLoggerJson, type Logger } from '../log';
 import type { EventoPreRegistro } from './tipos';
 
 export interface DependenciasPreRegistro {
-  /** Cuentas creadas por registro hasta ahora (0 si el contador no existe). */
-  leerContadorRegistros: () => Promise<number>;
+  /**
+   * Consume atómicamente una plaza del Tope_Registros. Devuelve `true` si la reservó y `false`
+   * si el tope ya estaba alcanzado (sin modificar el contador).
+   */
+  reservarPlazaRegistro: (tope: number) => Promise<boolean>;
   tope: number;
   log: Logger;
 }
 
-/** Lee `COUNTER#REGISTROS / TOTAL` con lectura consistente. Solo `GetItem` (IAM mínimo). */
-export function lectorContadorDynamo(doc: DynamoDBDocumentClient, tabla: string): () => Promise<number> {
-  return async () => {
-    const r = await doc.send(new GetCommand({ TableName: tabla, Key: clave.contadorRegistros(), ConsistentRead: true }));
-    const valor = Number(r.Item?.valor ?? 0);
-    return Number.isFinite(valor) ? valor : 0;
+function nombreError(e: unknown): string {
+  return typeof e === 'object' && e !== null && typeof (e as { name?: unknown }).name === 'string'
+    ? (e as { name: string }).name
+    : '';
+}
+
+/**
+ * Reserva una plaza con un `UpdateItem` condicional sobre `COUNTER#REGISTROS / TOTAL`. Solo
+ * `UpdateItem` (IAM mínimo). Un tope que no es un entero ≥ 1 no admite a nadie y no toca la tabla.
+ * Un `valor` no numérico hace fallar la condición: se rechaza (falla cerrado).
+ */
+export function reservadorPlazaDynamo(doc: DynamoDBDocumentClient, tabla: string): (tope: number) => Promise<boolean> {
+  return async (tope) => {
+    if (!Number.isSafeInteger(tope) || tope < 1) return false;
+    try {
+      await doc.send(
+        new UpdateCommand({
+          TableName: tabla,
+          Key: clave.contadorRegistros(),
+          UpdateExpression: 'SET valor = if_not_exists(valor, :cero) + :uno, entidad = if_not_exists(entidad, :entidad)',
+          ConditionExpression: 'attribute_not_exists(valor) OR valor < :tope',
+          ExpressionAttributeValues: { ':cero': 0, ':uno': 1, ':tope': tope, ':entidad': 'CONTADOR' },
+        }),
+      );
+      return true;
+    } catch (e) {
+      if (nombreError(e) === 'ConditionalCheckFailedException') return false;
+      throw e;
+    }
   };
 }
 
@@ -55,12 +100,14 @@ export async function procesarPreRegistro(
 
   if (origen !== 'PreSignUp_SignUp') return evento;
 
-  // El dominio se comprueba antes de leer el contador: un dominio rechazado no toca la tabla.
-  if (universidadDeCorreo(correo) === null) {
-    rechazar(deps, origen, 'DOMINIO_NO_PERMITIDO', MENSAJE_DOMINIO_NO_PERMITIDO);
+  // El correo se comprueba antes de reservar la plaza: un rechazo propio no gasta plazas.
+  const correoValido = validarCorreoAutoRegistro(correo);
+  if (!correoValido.ok) rechazar(deps, origen, correoValido.codigo, correoValido.mensaje);
+
+  // Último paso antes de admitir: una vez reservada la plaza, ya no hay rechazos propios.
+  if (!(await deps.reservarPlazaRegistro(deps.tope))) {
+    rechazar(deps, origen, 'TOPE_REGISTROS', MENSAJE_TOPE_REGISTROS);
   }
-  const resultado = validarAutoRegistro(correo, await deps.leerContadorRegistros(), deps.tope);
-  if (!resultado.ok) rechazar(deps, origen, resultado.codigo, resultado.mensaje);
 
   evento.response.autoConfirmUser = true;
   deps.log({ nivel: 'info', evento: 'disparador', disparador: 'PRE_REGISTRO', origen, resultado: 'ADMITIDO' });
@@ -75,7 +122,7 @@ function dependenciasDesdeEntorno(): DependenciasPreRegistro {
     const config = configDynamoDesdeEntorno();
     const doc = crearClienteDocumento(crearClienteDynamo(config));
     dependencias = {
-      leerContadorRegistros: lectorContadorDynamo(doc, config.tabla),
+      reservarPlazaRegistro: reservadorPlazaDynamo(doc, config.tabla),
       tope: interpretarTopeRegistros(process.env.PASATE_TOPE_REGISTROS),
       log: crearLoggerJson(),
     };

@@ -270,28 +270,28 @@ describe('PasateStack: IAM por función', () => {
     expect(lista(s!.Resource)).toEqual([ARN_TABLA, ARN_INDICES]);
   });
 
-  it('R16.7 el pre-registro solo lee el contador COUNTER#REGISTROS', () => {
+  it('R16.7 R2.13 el pre-registro solo actualiza el contador COUNTER#REGISTROS', () => {
     const sentencias = sentenciasDynamo(rolDe(ID.fnPre));
     expect(sentencias).toEqual([
       {
-        Sid: 'LeerContadorRegistros',
+        Sid: 'ReservarPlazaRegistro',
         Effect: 'Allow',
-        Action: 'dynamodb:GetItem',
+        Action: 'dynamodb:UpdateItem',
         Resource: ARN_TABLA,
         Condition: { 'ForAllValues:StringEquals': { 'dynamodb:LeadingKeys': ['COUNTER#REGISTROS'] } },
       },
     ]);
   });
 
-  it('R16.7 la post-confirmación solo escribe USER#* y COUNTER#REGISTROS', () => {
+  it('R16.7 la post-confirmación solo crea ítems USER#* con PutItem', () => {
     const sentencias = sentenciasDynamo(rolDe(ID.fnPost));
     expect(sentencias).toEqual([
       {
         Sid: 'CrearRegistroCuenta',
         Effect: 'Allow',
-        Action: ['dynamodb:PutItem', 'dynamodb:UpdateItem'],
+        Action: 'dynamodb:PutItem',
         Resource: ARN_TABLA,
-        Condition: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['USER#*', 'COUNTER#REGISTROS'] } },
+        Condition: { 'ForAllValues:StringLike': { 'dynamodb:LeadingKeys': ['USER#*'] } },
       },
     ]);
   });

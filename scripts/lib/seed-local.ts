@@ -1,6 +1,6 @@
 // Escritura y restablecimiento del Demo_Seed en DynamoDB Local (Req. 4.1–4.11).
 // Los ítems se construyen con `@pasate/api/items`, el mismo formato que usa la API.
-import { BatchWriteCommand, ScanCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { BatchWriteCommand, PutCommand, ScanCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import {
   clubAItem,
   contadorRegistrosAItem,
@@ -109,6 +109,28 @@ export async function escribirLotes(doc: DynamoDBDocumentClient, tabla: string, 
   }
 }
 
+/**
+ * Escribe los ítems del seed. Todos se sobrescriben con `BatchWriteItem` salvo el contador del
+ * Tope_Registros, que solo se crea si falta (`PutItem` con `attribute_not_exists(PK)`): el
+ * Disparador_Preregistro lo incrementa al admitir cada alta, y bajarlo a 0 sin borrar esas
+ * Cuentas permitiría superar el tope. El restablecimiento vacía la tabla antes, así que ahí el
+ * contador vuelve a 0.
+ */
+export async function escribirItemsSeed(doc: DynamoDBDocumentClient, tabla: string, items: readonly Item[]): Promise<void> {
+  await escribirLotes(
+    doc,
+    tabla,
+    items.filter((i) => i.entidad !== 'CONTADOR').map((Item) => ({ PutRequest: { Item } })),
+  );
+  for (const Item of items.filter((i) => i.entidad === 'CONTADOR')) {
+    try {
+      await doc.send(new PutCommand({ TableName: tabla, Item, ConditionExpression: 'attribute_not_exists(PK)' }));
+    } catch (e) {
+      if (!(e instanceof Error && e.name === 'ConditionalCheckFailedException')) throw e;
+    }
+  }
+}
+
 /** Borra todos los ítems de la tabla. */
 export async function vaciarTabla(doc: DynamoDBDocumentClient, tabla: string): Promise<number> {
   const claves = await listarClaves(doc, tabla);
@@ -122,8 +144,8 @@ export async function vaciarTabla(doc: DynamoDBDocumentClient, tabla: string): P
 
 /**
  * Escribe el Demo_Seed (`npm run seed:local`). Idempotente: sobrescribe cada ítem del seed
- * con su estado inicial (perfiles, asistencias de las reservas demo, contadores y
- * credenciales locales) y nunca borra nada.
+ * con su estado inicial (perfiles, asistencias de las reservas demo, contadores de los eventos y
+ * credenciales locales), crea el contador del Tope_Registros solo si falta y nunca borra nada.
  *
  * Si la tabla tiene ítems que no son del seed (cuentas registradas, reservas, eventos o
  * credenciales creadas después), se detiene sin escribir ni borrar: sobrescribir los
@@ -143,11 +165,7 @@ export async function sembrar(doc: DynamoDBDocumentClient, tabla: string, opcion
         'Para volver al estado inicial usa `npm run reset:local`.',
     );
   }
-  await escribirLotes(
-    doc,
-    tabla,
-    items.map((Item) => ({ PutRequest: { Item } })),
-  );
+  await escribirItemsSeed(doc, tabla, items);
   return {
     clubes: datos.clubes.length,
     cuentas: datos.cuentas.length,
