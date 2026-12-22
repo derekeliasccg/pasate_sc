@@ -8,7 +8,13 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { variablesDesdeSalidas } from '../generar-env-web';
 import { ejecutarNpm } from './proceso';
 import { RAIZ_REPO } from './salidas';
-import { comprimirDirectorio, publicarEnAmplify, verificarPoliticaConexion, type DependenciasPublicarWeb } from './web-aws';
+import {
+  comprimirDirectorio,
+  entornoBuildWeb,
+  publicarEnAmplify,
+  verificarPoliticaConexion,
+  type DependenciasPublicarWeb,
+} from './web-aws';
 
 let dist: string;
 beforeAll(async () => {
@@ -53,6 +59,20 @@ describe('comprimirDirectorio', () => {
   });
 });
 
+describe('entornoBuildWeb', () => {
+  it('R16.2 quita las VITE_* heredadas y usa las del modo cognito', () => {
+    const entorno = entornoBuildWeb(
+      { PATH: '/bin', VITE_MODO_IDENTIDAD: 'local', VITE_API_URL: '/api', VITE_OTRA: 'x' },
+      { VITE_MODO_IDENTIDAD: 'cognito', VITE_API_URL: 'https://abc123defg.execute-api.us-east-1.amazonaws.com' },
+    );
+    expect(entorno).toEqual({
+      PATH: '/bin',
+      VITE_MODO_IDENTIDAD: 'cognito',
+      VITE_API_URL: 'https://abc123defg.execute-api.us-east-1.amazonaws.com',
+    });
+  });
+});
+
 describe('verificarPoliticaConexion', () => {
   const DESTINO_API = { apiUrl: 'https://abc123defg.execute-api.us-east-1.amazonaws.com', region: 'us-east-1' };
 
@@ -64,15 +84,17 @@ describe('verificarPoliticaConexion', () => {
     const relativa = `../../node_modules/.cache/pasate-web-csp-${process.pid}`;
     const salida = join(RAIZ_REPO, 'node_modules', '.cache', `pasate-web-csp-${process.pid}`);
     try {
-      await ejecutarNpm(['run', 'build', '-w', '@pasate/web', '--', '--outDir', relativa, '--emptyOutDir'], RAIZ_REPO, {
-        ...process.env,
-        ...variablesDesdeSalidas({
+      // Mismo entorno que deploy-web, con las VITE_* del modo local que trae el `.env` raíz.
+      const entorno = entornoBuildWeb(
+        { ...process.env, VITE_MODO_IDENTIDAD: 'local', VITE_API_URL: '/api' },
+        variablesDesdeSalidas({
           ApiUrl: DESTINO_API.apiUrl,
           UserPoolId: 'us-east-1_Ficticio01',
           UserPoolClientId: '1a2b3c4d5e6f7g8h9i0jklmnop',
           Region: 'us-east-1',
         }),
-      });
+      );
+      await ejecutarNpm(['run', 'build', '-w', '@pasate/web', '--', '--outDir', relativa, '--emptyOutDir'], RAIZ_REPO, entorno);
       const zip = await comprimirDirectorio(salida);
       // Vite escribe las comillas simples del atributo como `&#39;`.
       const indice = strFromU8(unzipSync(zip)['index.html'] as Uint8Array).replaceAll('&#39;', "'");

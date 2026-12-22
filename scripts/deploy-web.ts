@@ -10,7 +10,7 @@ import { prepararAws } from './lib/aws';
 import { ejecutar } from './lib/cli';
 import { ejecutarNpm } from './lib/proceso';
 import { RAIZ_REPO, RUTA_SALIDAS } from './lib/salidas';
-import { comprimirDirectorio, publicarEnAmplify, verificarPoliticaConexion } from './lib/web-aws';
+import { comprimirDirectorio, entornoBuildWeb, publicarEnAmplify, verificarPoliticaConexion } from './lib/web-aws';
 
 const DIST = join(RAIZ_REPO, 'packages', 'web', 'dist');
 
@@ -19,7 +19,8 @@ ejecutar(async () => {
   const { destino, variables } = await generarEnvWeb(RUTA_SALIDAS, DESTINO_POR_DEFECTO);
   console.log(`Variables de la web escritas en ${destino}.`);
 
-  await ejecutarNpm(['run', 'build', '-w', '@pasate/web'], RAIZ_REPO);
+  // Sin las VITE_* del `.env` raíz (modo local), que Vite antepondría al .env.production.local.
+  await ejecutarNpm(['run', 'build', '-w', '@pasate/web'], RAIZ_REPO, entornoBuildWeb(process.env, variables));
   const zip = await comprimirDirectorio(DIST);
   // La cabecera CSP de Amplify admite cualquier execute-api de la región; el meta del build la
   // restringe a esta API. Sin ese meta no se publica.

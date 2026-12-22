@@ -36,6 +36,16 @@ export function verificarPoliticaConexion(zip: Uint8Array, destino: { apiUrl: st
 }
 
 /**
+ * Entorno del `vite build` de deploy-web: el del proceso sin ninguna `VITE_*` heredada (el `.env`
+ * raíz trae las del modo local y Vite da prioridad a las variables del proceso sobre los `.env`
+ * de la web) más las variables cognito generadas desde las salidas de la pila.
+ */
+export function entornoBuildWeb<V extends { readonly [K in keyof V]: string }>(env: NodeJS.ProcessEnv, variables: V): NodeJS.ProcessEnv {
+  const limpio = Object.fromEntries(Object.entries(env).filter(([nombre]) => !nombre.startsWith('VITE_')));
+  return { ...limpio, ...variables };
+}
+
+/**
  * Comprime el contenido de `dir` (no la carpeta) en un zip: `index.html` queda en la raíz y las
  * rutas usan `/` en cualquier sistema operativo. Lanza si falta `index.html`.
  */
