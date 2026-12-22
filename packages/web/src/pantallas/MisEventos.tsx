@@ -8,10 +8,10 @@ import type { Universidad } from '@pasate/core';
 import type { Resultado } from '../api/http';
 import type { EventoClubConConteosApi, MisEventosClubApi } from '../api/tipos';
 import { PanelConteos } from '../componentes/PanelConteos';
-import { Cargando } from '../componentes/Cargando';
-import { AvisoError } from '../ui';
+import { EsqueletoTarjetas } from '../componentes/EsqueletoTarjetas';
 import { fechaYHoras, TEXTO_MODALIDAD } from '../formato';
 import { useCuenta, useServicios } from '../sesion/Sesion';
+import { AvisoError, claseBoton, EstadoVacio, Esqueleto, Icono, Insignia, Tarjeta } from '../ui';
 
 export function MisEventos() {
   const { api } = useServicios();
@@ -37,7 +37,13 @@ export function MisEventos() {
   return (
     <section>
       <h1>Mis eventos</h1>
-      {r === null && <Cargando texto="Cargando los eventos de tu club…" />}
+      <p className="pantalla-lema">Los eventos de tu club con sus reservas y asistencias. Los conteos externos e internos van siempre por separado.</p>
+      {r === null && (
+        <div>
+          <Esqueleto forma="bloque" />
+          <EsqueletoTarjetas etiqueta="Cargando los eventos de tu club…" cantidad={2} />
+        </div>
+      )}
       {r && !r.ok && <AvisoError mensaje={r.error.mensaje} alReintentar={() => void cargar()} />}
       {r?.ok && <ContenidoMisEventos datos={r.datos} universidadCuenta={cuenta.universidad} />}
     </section>
@@ -53,10 +59,11 @@ function ContenidoMisEventos({ datos, universidadCuenta }: { datos: MisEventosCl
     <>
       <PanelConteos titulo="Resumen del club" conteos={datos.resumen} universidadAnfitriona={universidad} />
       {sinEventos ? (
-        <div className="aviso">
-          <p>Aún no has publicado eventos.</p>
-          <Link to="/org/eventos/nuevo">Publicar evento</Link>
-        </div>
+        <EstadoVacio icono="evento" titulo="Aún no has publicado eventos" descripcion="Publica el primero para que estudiantes de otras universidades puedan reservar.">
+          <Link to="/org/eventos/nuevo" className={claseBoton()}>
+            Publicar evento
+          </Link>
+        </EstadoVacio>
       ) : (
         <>
           <ListaEventos titulo="Próximos" eventos={datos.proximos} vacio="No tienes eventos próximos." />
@@ -73,7 +80,7 @@ function ListaEventos({ titulo, eventos, vacio }: { titulo: string; eventos: Eve
     <section aria-labelledby={idTitulo}>
       <h2 id={idTitulo}>{titulo}</h2>
       {eventos.length === 0 ? (
-        <p className="ayuda">{vacio}</p>
+        <p className="ayuda-pantalla">{vacio}</p>
       ) : (
         <ul className="lista-tarjetas">
           {eventos.map((e) => (
@@ -88,24 +95,26 @@ function ListaEventos({ titulo, eventos, vacio }: { titulo: string; eventos: Eve
 function TarjetaEventoClub({ evento: e }: { evento: EventoClubConConteosApi }) {
   const c = e.conteos;
   return (
-    <li className="tarjeta">
-      <h3>
-        <Link to={`/org/eventos/${encodeURIComponent(e.id)}`}>{e.titulo}</Link>
-        {e.esDemo && <span className="insignia">Demo</span>}
+    <Tarjeta como="li" interactiva className="tarjeta-evento">
+      <h3 className="tarjeta-evento-titulo">
+        <Link className="tarjeta-evento-enlace" to={`/org/eventos/${encodeURIComponent(e.id)}`}>
+          {e.titulo}
+        </Link>
+        {e.esDemo && <Insignia className="insignia-titulo" />}
       </h3>
-      <p className="meta">
-        {fechaYHoras(e.inicio, e.fin)} (hora de Guayaquil) · {TEXTO_MODALIDAD[e.modalidad]}
+      <p className="tarjeta-evento-dato tarjeta-evento-cuando">
+        <Icono nombre="catalogo" tamano={18} /> {fechaYHoras(e.inicio, e.fin)} (hora de Guayaquil) · {TEXTO_MODALIDAD[e.modalidad]}
       </p>
-      <p>
+      <p className="tarjeta-evento-dato">
         Aforo {e.aforo}: {e.cupoInterno} internos y {e.cupoExterno} externos. Libres: {e.disponibles.internos} internos,{' '}
         {e.disponibles.externos} externos.
       </p>
-      <p>
+      <p className="tarjeta-evento-dato">
         Externos: {c.reservasExternas} reservas y {c.asistenciasExternas} asistencias de {c.ofrecidos} cupos ofrecidos.
       </p>
-      <p>
+      <p className="tarjeta-evento-dato">
         Internos: {c.internas.reservas} reservas y {c.internas.asistencias} asistencias.
       </p>
-    </li>
+    </Tarjeta>
   );
 }

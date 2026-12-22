@@ -56,7 +56,7 @@ export function Catalogo() {
   }
 
   return (
-    <section className="pantalla">
+    <section>
       <h1>Catálogo</h1>
       <p className="pantalla-lema">Talleres de las tres universidades. Cada tarjeta te dice si puedes reservar y, si no, por qué.</p>
       <Campo

@@ -1103,3 +1103,118 @@ describe('Sistema_Visual en las pantallas del estudiante (tarea 12.2)', () => {
     expect(within(vacio).getByRole('link', { name: 'Explorar el catálogo' }).getAttribute('href')).toBe('/catalogo');
   });
 });
+
+describe('Formulario de publicación: comportamiento (tarea 12.2)', () => {
+  const abrirFormulario = async () => {
+    const usuario = userEvent.setup();
+    renderizarApp('/org/eventos/nuevo', { fetch: fetchConCuenta(ORGANIZADOR_ESPOL), token: 'tok' });
+    await screen.findByRole('group', { name: 'Inscripción' });
+    return usuario;
+  };
+  const elegirPolitica = (usuario: ReturnType<typeof userEvent.setup>, texto: string) =>
+    usuario.selectOptions(screen.getByLabelText('¿Quién puede reservar?'), texto);
+
+  it('R6.19 con Invitadas se ofrecen solo las dos universidades distintas de la anfitriona', async () => {
+    const usuario = await abrirFormulario();
+    expect(screen.queryByRole('group', { name: 'Universidades invitadas' })).toBeNull();
+
+    await elegirPolitica(usuario, 'Mi universidad y universidades invitadas');
+
+    const grupo = screen.getByRole('group', { name: 'Universidades invitadas' });
+    expect(within(grupo).getAllByRole('checkbox').map((c) => (c.parentElement?.textContent ?? '').trim())).toEqual(['UG', 'UCSG']);
+    expect(within(grupo).queryByLabelText('ESPOL')).toBeNull();
+  });
+
+  it('R6.19 R15.3 sin universidades invitadas el error se muestra en el grupo y cada casilla lo cita con aria-describedby', async () => {
+    const usuario = await abrirFormulario();
+    // La regla de invitadas solo se evalúa cuando el resto del formulario es válido.
+    await usuario.type(screen.getByLabelText('Título'), 'Taller de robótica básica');
+    await usuario.type(screen.getByLabelText('Descripción'), 'Armamos un robot seguidor de línea.');
+    await usuario.type(screen.getByLabelText('Nombre del facilitador'), 'Ana Ficticia');
+    await usuario.type(screen.getByLabelText('Fecha'), '2030-01-10');
+    await usuario.type(screen.getByLabelText('Hora de inicio'), '10:00');
+    await usuario.type(screen.getByLabelText('Hora de fin'), '12:00');
+    await usuario.type(screen.getByLabelText('Lugar (edificio, aula o punto de encuentro)'), 'Edificio 11');
+    await usuario.type(screen.getByLabelText('Instrucciones para visitantes'), 'Ingresa por la garita principal.');
+    await usuario.type(screen.getByLabelText('Aforo'), '20');
+    await usuario.type(screen.getByLabelText('Cupo externo (para otras universidades)'), '5');
+    await elegirPolitica(usuario, 'Mi universidad y universidades invitadas');
+
+    await usuario.click(screen.getByRole('button', { name: 'Publicar evento' }));
+
+    const error = await screen.findByText('Elige al menos una universidad invitada.');
+    expect(error.id).toBe('invitadas-error');
+    for (const casilla of within(screen.getByRole('group', { name: 'Universidades invitadas' })).getAllByRole('checkbox')) {
+      expect(casilla.getAttribute('aria-describedby')).toBe(error.id);
+    }
+  });
+
+  it('R6.20 con Solo_Propia el cupo externo queda en 0 y deshabilitado; al cambiar de política se puede editar de nuevo', async () => {
+    const usuario = await abrirFormulario();
+    const cupo = screen.getByLabelText('Cupo externo (para otras universidades)') as HTMLInputElement;
+    await usuario.type(cupo, '5');
+    expect(cupo.value).toBe('5');
+
+    await elegirPolitica(usuario, 'Solo estudiantes de mi universidad');
+
+    expect(cupo.value).toBe('0');
+    expect(cupo.disabled).toBe(true);
+    expect(cupo.getAttribute('aria-describedby')).toBeTruthy();
+    expect(screen.getByText('Con inscripción solo para tu universidad, el cupo externo es 0.')).toBeTruthy();
+
+    await elegirPolitica(usuario, 'Estudiantes de cualquier universidad');
+    expect(cupo.disabled).toBe(false);
+  });
+
+  it('R6.21 el cupo interno resultante se recalcula mientras se edita el aforo y el cupo externo', async () => {
+    const usuario = await abrirFormulario();
+    expect(screen.getByText('Cupo interno resultante: —')).toBeTruthy();
+
+    await usuario.type(screen.getByLabelText('Aforo'), '30');
+    await usuario.type(screen.getByLabelText('Cupo externo (para otras universidades)'), '8');
+    expect(screen.getByText('Cupo interno resultante: 22')).toBeTruthy();
+
+    await usuario.clear(screen.getByLabelText('Aforo'));
+    await usuario.type(screen.getByLabelText('Aforo'), '40');
+    expect(screen.getByText('Cupo interno resultante: 32')).toBeTruthy();
+
+    // Con Solo_Propia todo el aforo es interno.
+    await elegirPolitica(usuario, 'Solo estudiantes de mi universidad');
+    expect(screen.getByText('Cupo interno resultante: 40')).toBeTruthy();
+  });
+
+  it('R6.21 si el cupo externo supera el aforo no se muestra un cupo interno negativo', async () => {
+    const usuario = await abrirFormulario();
+    await usuario.type(screen.getByLabelText('Aforo'), '10');
+    await usuario.type(screen.getByLabelText('Cupo externo (para otras universidades)'), '12');
+
+    expect(screen.getByText('Cupo interno resultante: —')).toBeTruthy();
+  });
+
+  it('R14.6 al publicar se abre la ficha con la confirmación de que el evento quedó publicado', async () => {
+    const usuario = userEvent.setup();
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ORGANIZADOR_ESPOL),
+      'POST /api/eventos': () => respuestaJson(201, { evento: EVENTO_PUBLICO }),
+      [`GET /api/eventos/${EVENTO_PUBLICO.id}`]: () => respuestaJson(200, { evento: EVENTO_PUBLICO }),
+    });
+    renderizarApp('/org/eventos/nuevo', { fetch, token: 'tok' });
+
+    await usuario.type(await screen.findByLabelText('Título'), 'Taller de robótica básica');
+    await usuario.type(screen.getByLabelText('Descripción'), 'Armamos un robot seguidor de línea.');
+    await usuario.type(screen.getByLabelText('Nombre del facilitador'), 'Ana Ficticia');
+    await usuario.type(screen.getByLabelText('Fecha'), '2030-01-10');
+    await usuario.type(screen.getByLabelText('Hora de inicio'), '10:00');
+    await usuario.type(screen.getByLabelText('Hora de fin'), '12:00');
+    await usuario.type(screen.getByLabelText('Lugar (edificio, aula o punto de encuentro)'), 'Edificio 11');
+    await usuario.type(screen.getByLabelText('Instrucciones para visitantes'), 'Ingresa por la garita principal.');
+    await usuario.type(screen.getByLabelText('Aforo'), '20');
+    await usuario.type(screen.getByLabelText('Cupo externo (para otras universidades)'), '5');
+    await usuario.click(screen.getByRole('button', { name: 'Publicar evento' }));
+
+    const confirmacion = await screen.findByRole('status', { name: '¡Evento publicado!' });
+    expect(confirmacion).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: /Taller de robótica básica/ })).toBeTruthy();
+    expect(ubicacionActual()).toBe(`/eventos/${EVENTO_PUBLICO.id}`);
+  });
+});

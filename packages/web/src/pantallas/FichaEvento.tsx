@@ -9,7 +9,7 @@
 // - El Enlace_Acceso aparece solo si la API lo envía (Req. 7.10).
 // - La ficha tiene URL propia, se abre directamente y se puede copiar con "Copiar enlace" (Req. 7.11).
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { MOTIVOS, type Motivo } from '@pasate/core';
 import type { ErrorCliente } from '../api/http';
 import type { ElegibilidadApi, EventoApi, ReservaCreadaApi } from '../api/tipos';
@@ -38,6 +38,8 @@ function elegibilidadTrasReservar(res: { ok: true; datos: ReservaCreadaApi } | {
 
 export function FichaEvento() {
   const { id = '' } = useParams();
+  // `PublicarEvento` navega aquí con `state.publicado` para confirmar la publicación en pantalla (Req. 14.6).
+  const publicado = (useLocation().state as { publicado?: boolean } | null)?.publicado === true;
   const { api } = useServicios();
   const cuenta = useCuenta();
   const { reservasRecientes } = useSesion();
@@ -117,7 +119,7 @@ export function FichaEvento() {
     if (errorCarga === null) return <Cargando texto="Cargando evento…" />;
     if (errorCarga.estado === 404) {
       return (
-        <div className="pantalla">
+        <div>
           <AvisoError mensaje="Este evento no existe." />
           <Link to="/catalogo" className={claseBoton('secundario')}>
             Volver al catálogo
@@ -131,10 +133,15 @@ export function FichaEvento() {
   const e = ficha;
   const elegibilidad = elegibilidadLocal ?? e.elegibilidad;
   return (
-    <article className="ficha pantalla">
+    <article className="ficha">
       <Link to="/catalogo" className="ficha-volver">
         ← Volver al catálogo
       </Link>
+      {publicado && (
+        <Aviso tono="exito" titulo="¡Evento publicado!">
+          <p>Ya aparece en el catálogo de las tres universidades. Puedes verlo como lo ven los estudiantes.</p>
+        </Aviso>
+      )}
       <header className="ficha-cabecera">
         <LineaClub evento={e} />
         <h1>{e.titulo}</h1>
@@ -160,7 +167,7 @@ export function FichaEvento() {
       </div>
 
       {confirmacion && (
-        <Aviso tono="exito" titulo="¡Reserva confirmada!" className="ficha-confirmacion">
+        <Aviso tono="exito" titulo="¡Reserva confirmada!">
           <p>Tu cupo en «{confirmacion.evento.titulo}» está reservado.</p>
           <dl className="datos">
             {confirmacion.sede && (

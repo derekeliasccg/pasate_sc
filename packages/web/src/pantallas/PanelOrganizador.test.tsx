@@ -182,7 +182,7 @@ describe('Mis eventos (/org/eventos)', () => {
 
     renderizarApp('/org/eventos', { fetch, token: 'tok' });
 
-    expect(await screen.findByText('Aún no has publicado eventos.')).toBeTruthy();
+    expect(await screen.findByText('Aún no has publicado eventos')).toBeTruthy();
     const main = screen.getByRole('main');
     expect(within(main).getByRole('link', { name: 'Publicar evento' }).getAttribute('href')).toBe('/org/eventos/nuevo');
     const resumen = within(main).getByRole('region', { name: 'Resumen del club' });
@@ -340,7 +340,7 @@ describe('Reservas y conteos de un evento (/org/eventos/:id)', () => {
     // Reglas CSS de la lista de reservas (jsdom no aplica estilos: se revisa la hoja).
     // Se lee del disco: con el manejo de CSS de Vitest, `?raw` devuelve una cadena vacía.
     // Ruta como texto: en jsdom `URL` no es la de Node y `readFileSync` no la acepta.
-    const estilos = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'estilos.css'), 'utf8');
+    const estilos = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'estilos', 'organizador.css'), 'utf8');
     const sinComentarios = estilos.replace(/\/\*[\s\S]*?\*\//g, '');
     const reglas = [...sinComentarios.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .map(([, selector = '', cuerpo = '']) => ({ selector: selector.trim(), cuerpo }))
@@ -524,5 +524,64 @@ describe('Reservas y conteos de un evento (/org/eventos/:id)', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Esta reserva ya no existe en el evento.');
     expect(screen.getByRole('button', { name: 'Marcar asistencia de Lucía Prueba' })).toBeTruthy();
     expect(llamadasA(fetch, 'GET', RUTA_RESERVAS)).toHaveLength(1);
+  });
+});
+
+describe('Sistema_Visual en el panel del organizador (tarea 12.2)', () => {
+  it('R14.3 mientras llegan los eventos del club muestra esqueletos y lo anuncia una vez', async () => {
+    const pendiente = respuestaDiferida();
+    const fetch = fetchOrganizador({ 'GET /api/club/eventos': () => pendiente.promesa });
+
+    renderizarApp('/org/eventos', { fetch, token: 'tok' });
+
+    const aviso = await screen.findByText('Cargando los eventos de tu club…');
+    expect(aviso.getAttribute('role')).toBe('status');
+    expect(document.querySelectorAll('.tarjeta-esqueleto').length).toBeGreaterThan(0);
+
+    await act(async () => pendiente.liberar(respuestaJson(200, MIS_EVENTOS)));
+    expect(await screen.findByRole('region', { name: 'Próximos' })).toBeTruthy();
+    expect(document.querySelectorAll('.tarjeta-esqueleto')).toHaveLength(0);
+  });
+
+  it('R12.1 los tres valores externos son tarjetas separadas, cada una con su acento, y no comparten bloque con los internos', async () => {
+    const fetch = fetchOrganizador({ [`GET ${RUTA_RESERVAS}`]: () => respuestaJson(200, reservasDeEvento()) });
+
+    renderizarApp('/org/eventos/evt-1', { fetch, token: 'tok' });
+
+    const externos = await screen.findByRole('region', { name: 'Estudiantes de otras universidades (externos)' });
+    const tarjetas = [...externos.querySelectorAll('li.cifra')];
+    expect(tarjetas.map((t) => t.querySelector('.cifra-rotulo')?.textContent)).toEqual([
+      'Cupos externos ofrecidos',
+      'Reservas externas',
+      'Asistencias externas',
+    ]);
+    expect(tarjetas.map((t) => [...t.classList].find((c) => c.startsWith('cifra-') && c !== 'cifra-rotulo' && c !== 'cifra-valor'))).toEqual([
+      'cifra-ofrecidos',
+      'cifra-reservas',
+      'cifra-asistencias',
+    ]);
+    const interno = screen.getByRole('region', { name: 'Estudiantes de tu universidad (internos)' });
+    expect(interno.className).toContain('ui-tarjeta-hundida');
+  });
+
+  it('R14.4 sin reservas en el evento muestra un estado vacío con la acción de ver la ficha', async () => {
+    const fetch = fetchOrganizador({ [`GET ${RUTA_RESERVAS}`]: () => respuestaJson(200, reservasDeEvento({ reservas: [] })) });
+
+    renderizarApp('/org/eventos/evt-1', { fetch, token: 'tok' });
+
+    const vacio = await screen.findByRole('region', { name: 'Aún no hay reservas para este evento' });
+    expect(within(vacio).getByRole('link', { name: 'Ver la ficha que ven los estudiantes' }).getAttribute('href')).toBe('/eventos/evt-1');
+    expect(screen.queryByRole('table', { name: /Reservas del evento/ })).toBeNull();
+  });
+
+  it('R14.1 R14.2 en la tabla de reservas la universidad va en texto con su color y el tipo en una etiqueta', async () => {
+    const fetch = fetchOrganizador({ [`GET ${RUTA_RESERVAS}`]: () => respuestaJson(200, reservasDeEvento()) });
+
+    renderizarApp('/org/eventos/evt-1', { fetch, token: 'tok' });
+
+    const tabla = await screen.findByRole('table', { name: /Reservas del evento/ });
+    const fila = within(tabla).getByRole('rowheader', { name: 'Lucía Prueba' }).closest('tr') as HTMLElement;
+    expect(within(fila).getByText('UG').className).toContain('ui-univ-ug');
+    expect(within(fila).getByText('Externa').className).toContain('ui-etiqueta');
   });
 });

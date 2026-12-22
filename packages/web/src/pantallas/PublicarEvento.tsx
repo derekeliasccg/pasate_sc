@@ -1,7 +1,11 @@
 // /org/eventos/nuevo: formulario de publicación en 3 secciones (Req. 6.18).
 // Valida con `validarEventoNuevo` de `@pasate/core` (el mismo esquema que la API) antes de enviar,
 // y muestra junto a cada campo los errores locales o los `campos` de la Respuesta_Error.
-import { useState, type FormEvent, type ReactNode } from 'react';
+// Comportamiento del formulario:
+// - Con la política Invitadas se ofrecen solo las Universidades distintas de la anfitriona (Req. 6.19).
+// - Con Solo_Propia el cupo externo queda en 0 y deshabilitado (Req. 6.20).
+// - Mientras se edita el aforo o el cupo externo se muestra el cupo interno resultante (Req. 6.21).
+import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import {
   cupoInterno,
@@ -14,6 +18,7 @@ import {
 } from '@pasate/core';
 import { TEXTO_MODALIDAD } from '../formato';
 import { useCuenta, useServicios } from '../sesion/Sesion';
+import { AvisoError, Boton, Campo } from '../ui';
 
 interface Formulario {
   titulo: string;
@@ -78,6 +83,9 @@ const CAMPOS_CONOCIDOS = new Set([
 
 const numero = (v: string) => (v.trim() === '' ? Number.NaN : Number(v));
 
+/** Universidades que se pueden invitar: todas menos la anfitriona (Req. 6.19). */
+export const universidadesInvitables = (anfitriona: Universidad): Universidad[] => UNIVERSIDADES.filter((u) => u !== anfitriona);
+
 /** Cuerpo de `POST /eventos` con la forma de `EsquemaEventoNuevo`. */
 function aCuerpo(f: Formulario) {
   return {
@@ -98,28 +106,6 @@ function aCuerpo(f: Formulario) {
   };
 }
 
-const idError = (campo: string) => `error-${campo}`;
-
-function MensajeCampo({ campo, errores }: { campo: string; errores: ReadonlyMap<string, string> }) {
-  const mensaje = errores.get(campo);
-  if (!mensaje) return null;
-  return (
-    <p id={idError(campo)} className="error-campo">
-      {mensaje}
-    </p>
-  );
-}
-
-function Campo({ id, etiqueta, children, ayuda }: { id: string; etiqueta: string; children: ReactNode; ayuda?: ReactNode }) {
-  return (
-    <div className="campo">
-      <label htmlFor={id}>{etiqueta}</label>
-      {children}
-      {ayuda}
-    </div>
-  );
-}
-
 export function PublicarEvento() {
   const { api } = useServicios();
   const cuenta = useCuenta();
@@ -131,11 +117,9 @@ export function PublicarEvento() {
 
   // Universidad del Organizador = Universidad del Club_Anfitrion (la API la vuelve a tomar del Registro_Cuenta).
   const anfitriona = cuenta.universidad;
-  const otras = UNIVERSIDADES.filter((u) => u !== anfitriona);
+  const otras = universidadesInvitables(anfitriona);
 
   const cambiar = <K extends keyof Formulario>(clave: K, valor: Formulario[K]) => setF((prev) => ({ ...prev, [clave]: valor }));
-  const accesible = (campo: string) =>
-    errores.has(campo) ? { 'aria-invalid': true as const, 'aria-describedby': idError(campo) } : {};
 
   function mostrarErrores(campos: readonly CampoError[]) {
     setErrores(new Map(campos.map((c) => [c.campo, c.mensaje])));
@@ -145,6 +129,7 @@ export function PublicarEvento() {
 
   async function enviar(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
+    if (enviando) return;
     const cuerpo = aCuerpo(f);
     const local = validarEventoNuevo(cuerpo, anfitriona, new Date());
     if (!local.ok) {
@@ -157,199 +142,256 @@ export function PublicarEvento() {
     const r = await api.publicarEvento(cuerpo);
     setEnviando(false);
     if (r.ok) {
-      navegar(`/eventos/${encodeURIComponent(r.datos.evento.id)}`);
+      // La ficha muestra la confirmación de la publicación (Req. 14.6).
+      navegar(`/eventos/${encodeURIComponent(r.datos.evento.id)}`, { state: { publicado: true } });
       return;
     }
     if (r.error.campos && r.error.campos.length > 0) mostrarErrores(r.error.campos);
     else setErrorGeneral(r.error.mensaje);
   }
 
+  const soloPropia = f.politica === 'SOLO_PROPIA';
   const aforo = numero(f.aforo);
-  const externo = f.politica === 'SOLO_PROPIA' ? 0 : numero(f.cupoExterno);
+  const externo = soloPropia ? 0 : numero(f.cupoExterno);
   const interno = Number.isInteger(aforo) && Number.isInteger(externo) ? cupoInterno({ aforo, cupoExterno: externo }) : null;
+  const internoValido = interno !== null && interno >= 0 ? interno : null;
+
+  // El error de `inicio` va bajo la fecha si habla de la fecha y, si no, bajo la hora de inicio; el
+  // otro campo se marca como inválido y apunta a ese mensaje.
+  const errorInicio = errores.get('inicio');
+  const inicioEnFecha = errorInicio !== undefined && /fecha/i.test(errorInicio);
+  // `facilitador` es un solo error de la API: se muestra bajo el campo al que se refiere.
+  const errorFacilitador = errores.get('facilitador');
+  const facilitadorEnResena = errorFacilitador !== undefined && /reseña/i.test(errorFacilitador);
+  const errorInvitadas = errores.get('invitadas');
 
   return (
     <section>
       <h1>Publicar evento</h1>
-      <form onSubmit={(ev) => void enviar(ev)} noValidate className="formulario">
+      <p className="pantalla-lema">Completa las tres secciones. Los estudiantes de otras universidades verán el evento en el catálogo.</p>
+      <form onSubmit={(ev) => void enviar(ev)} noValidate className="formulario formulario-evento">
         <fieldset>
           <legend>Información del evento</legend>
-          <Campo id="titulo" etiqueta="Título" ayuda={<MensajeCampo campo="titulo" errores={errores} />}>
-            <input id="titulo" value={f.titulo} onChange={(e) => cambiar('titulo', e.target.value)} maxLength={120} {...accesible('titulo')} />
-          </Campo>
-          <Campo id="descripcion" etiqueta="Descripción" ayuda={<MensajeCampo campo="descripcion" errores={errores} />}>
-            <textarea
-              id="descripcion"
-              rows={4}
-              value={f.descripcion}
-              onChange={(e) => cambiar('descripcion', e.target.value)}
-              maxLength={2000}
-              {...accesible('descripcion')}
-            />
-          </Campo>
-          <Campo id="facilitadorNombre" etiqueta="Nombre del facilitador">
-            <input
-              id="facilitadorNombre"
-              value={f.facilitadorNombre}
-              onChange={(e) => cambiar('facilitadorNombre', e.target.value)}
-              maxLength={80}
-              {...accesible('facilitador')}
-            />
-          </Campo>
-          <Campo id="facilitadorResena" etiqueta="Reseña del facilitador (opcional)" ayuda={<MensajeCampo campo="facilitador" errores={errores} />}>
-            <textarea
-              id="facilitadorResena"
-              rows={2}
-              value={f.facilitadorResena}
-              onChange={(e) => cambiar('facilitadorResena', e.target.value)}
-              maxLength={280}
-              {...accesible('facilitador')}
-            />
-          </Campo>
+          <Campo
+            etiqueta="Título"
+            id="titulo"
+            value={f.titulo}
+            onChange={(e) => cambiar('titulo', e.target.value)}
+            maxLength={120}
+            error={errores.get('titulo')}
+          />
+          <Campo
+            etiqueta="Descripción"
+            id="descripcion"
+            error={errores.get('descripcion')}
+            control={(props) => (
+              <textarea
+                {...props}
+                className="ui-campo-control"
+                rows={4}
+                value={f.descripcion}
+                onChange={(e) => cambiar('descripcion', e.target.value)}
+                maxLength={2000}
+              />
+            )}
+          />
+          <Campo
+            etiqueta="Nombre del facilitador"
+            id="facilitadorNombre"
+            value={f.facilitadorNombre}
+            onChange={(e) => cambiar('facilitadorNombre', e.target.value)}
+            maxLength={80}
+            error={facilitadorEnResena ? undefined : errorFacilitador}
+          />
+          <Campo
+            etiqueta="Reseña del facilitador (opcional)"
+            id="facilitadorResena"
+            error={facilitadorEnResena ? errorFacilitador : undefined}
+            control={(props) => (
+              <textarea
+                {...props}
+                className="ui-campo-control"
+                rows={2}
+                value={f.facilitadorResena}
+                onChange={(e) => cambiar('facilitadorResena', e.target.value)}
+                maxLength={280}
+              />
+            )}
+          />
         </fieldset>
 
         <fieldset>
           <legend>Fecha y lugar</legend>
-          <p className="ayuda">Fecha y horas en hora de Guayaquil.</p>
-          <Campo id="fecha" etiqueta="Fecha">
-            <input id="fecha" type="date" value={f.fecha} onChange={(e) => cambiar('fecha', e.target.value)} {...accesible('inicio')} />
-          </Campo>
-          <Campo id="horaInicio" etiqueta="Hora de inicio" ayuda={<MensajeCampo campo="inicio" errores={errores} />}>
-            <input
-              id="horaInicio"
-              type="time"
-              value={f.horaInicio}
-              onChange={(e) => cambiar('horaInicio', e.target.value)}
-              {...accesible('inicio')}
-            />
-          </Campo>
-          <Campo id="horaFin" etiqueta="Hora de fin" ayuda={<MensajeCampo campo="fin" errores={errores} />}>
-            <input id="horaFin" type="time" value={f.horaFin} onChange={(e) => cambiar('horaFin', e.target.value)} {...accesible('fin')} />
-          </Campo>
-          <Campo id="modalidad" etiqueta="Modalidad" ayuda={<MensajeCampo campo="modalidad" errores={errores} />}>
-            <select id="modalidad" value={f.modalidad} onChange={(e) => cambiar('modalidad', e.target.value as Modalidad)} {...accesible('modalidad')}>
-              {(Object.keys(TEXTO_MODALIDAD) as Modalidad[]).map((m) => (
-                <option key={m} value={m}>
-                  {TEXTO_MODALIDAD[m]}
-                </option>
-              ))}
-            </select>
-          </Campo>
+          <p className="ayuda-pantalla">Fecha y horas en hora de Guayaquil.</p>
+          <Campo
+            etiqueta="Fecha"
+            id="fecha"
+            type="date"
+            value={f.fecha}
+            onChange={(e) => cambiar('fecha', e.target.value)}
+            error={inicioEnFecha ? errorInicio : undefined}
+            control={
+              errorInicio !== undefined && !inicioEnFecha
+                ? (props) => (
+                    <input
+                      {...props}
+                      className="ui-campo-control"
+                      type="date"
+                      value={f.fecha}
+                      onChange={(e) => cambiar('fecha', e.target.value)}
+                      aria-invalid="true"
+                      aria-describedby="horaInicio-error"
+                    />
+                  )
+                : undefined
+            }
+          />
+          <Campo
+            etiqueta="Hora de inicio"
+            id="horaInicio"
+            type="time"
+            value={f.horaInicio}
+            onChange={(e) => cambiar('horaInicio', e.target.value)}
+            error={inicioEnFecha ? undefined : errorInicio}
+          />
+          <Campo
+            etiqueta="Hora de fin"
+            id="horaFin"
+            type="time"
+            value={f.horaFin}
+            onChange={(e) => cambiar('horaFin', e.target.value)}
+            error={errores.get('fin')}
+          />
+          <Campo
+            etiqueta="Modalidad"
+            id="modalidad"
+            error={errores.get('modalidad')}
+            control={(props) => (
+              <select {...props} className="ui-campo-control" value={f.modalidad} onChange={(e) => cambiar('modalidad', e.target.value as Modalidad)}>
+                {(Object.keys(TEXTO_MODALIDAD) as Modalidad[]).map((m) => (
+                  <option key={m} value={m}>
+                    {TEXTO_MODALIDAD[m]}
+                  </option>
+                ))}
+              </select>
+            )}
+          />
           {f.modalidad !== 'VIRTUAL' && (
             <>
-              <Campo id="sedeCampus" etiqueta="Campus">
-                <input id="sedeCampus" value={f.sedeCampus} onChange={(e) => cambiar('sedeCampus', e.target.value)} maxLength={120} />
-              </Campo>
-              <Campo id="sedeLugar" etiqueta="Lugar (edificio, aula o punto de encuentro)" ayuda={<MensajeCampo campo="sede" errores={errores} />}>
-                <input
-                  id="sedeLugar"
-                  value={f.sedeLugar}
-                  onChange={(e) => cambiar('sedeLugar', e.target.value)}
-                  maxLength={200}
-                  {...accesible('sede')}
-                />
-              </Campo>
+              <Campo
+                etiqueta="Campus"
+                id="sedeCampus"
+                value={f.sedeCampus}
+                onChange={(e) => cambiar('sedeCampus', e.target.value)}
+                maxLength={120}
+              />
+              <Campo
+                etiqueta="Lugar (edificio, aula o punto de encuentro)"
+                id="sedeLugar"
+                value={f.sedeLugar}
+                onChange={(e) => cambiar('sedeLugar', e.target.value)}
+                maxLength={200}
+                error={errores.get('sede')}
+              />
             </>
           )}
           {f.modalidad !== 'PRESENCIAL' && (
-            <Campo id="enlaceAcceso" etiqueta="Enlace de acceso (https)" ayuda={<MensajeCampo campo="enlaceAcceso" errores={errores} />}>
-              <input
-                id="enlaceAcceso"
-                type="url"
-                inputMode="url"
-                value={f.enlaceAcceso}
-                onChange={(e) => cambiar('enlaceAcceso', e.target.value)}
-                {...accesible('enlaceAcceso')}
-              />
-            </Campo>
-          )}
-          <Campo id="instrucciones" etiqueta="Instrucciones para visitantes" ayuda={<MensajeCampo campo="instrucciones" errores={errores} />}>
-            <textarea
-              id="instrucciones"
-              rows={3}
-              value={f.instrucciones}
-              onChange={(e) => cambiar('instrucciones', e.target.value)}
-              maxLength={1000}
-              {...accesible('instrucciones')}
+            <Campo
+              etiqueta="Enlace de acceso (https)"
+              id="enlaceAcceso"
+              type="url"
+              inputMode="url"
+              value={f.enlaceAcceso}
+              onChange={(e) => cambiar('enlaceAcceso', e.target.value)}
+              error={errores.get('enlaceAcceso')}
             />
-          </Campo>
+          )}
+          <Campo
+            etiqueta="Instrucciones para visitantes"
+            id="instrucciones"
+            error={errores.get('instrucciones')}
+            control={(props) => (
+              <textarea
+                {...props}
+                className="ui-campo-control"
+                rows={3}
+                value={f.instrucciones}
+                onChange={(e) => cambiar('instrucciones', e.target.value)}
+                maxLength={1000}
+              />
+            )}
+          />
         </fieldset>
 
         <fieldset>
           <legend>Inscripción</legend>
-          <Campo id="aforo" etiqueta="Aforo" ayuda={<MensajeCampo campo="aforo" errores={errores} />}>
-            <input
-              id="aforo"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={500}
-              value={f.aforo}
-              onChange={(e) => cambiar('aforo', e.target.value)}
-              {...accesible('aforo')}
-            />
-          </Campo>
-          <Campo id="politica" etiqueta="¿Quién puede reservar?" ayuda={<MensajeCampo campo="politica" errores={errores} />}>
-            <select id="politica" value={f.politica} onChange={(e) => cambiar('politica', e.target.value as Politica)} {...accesible('politica')}>
-              {(Object.keys(TEXTO_POLITICA) as Politica[]).map((p) => (
-                <option key={p} value={p}>
-                  {TEXTO_POLITICA[p]}
-                </option>
-              ))}
-            </select>
-          </Campo>
+          <Campo
+            etiqueta="Aforo"
+            id="aforo"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={500}
+            value={f.aforo}
+            onChange={(e) => cambiar('aforo', e.target.value)}
+            error={errores.get('aforo')}
+          />
+          <Campo
+            etiqueta="¿Quién puede reservar?"
+            id="politica"
+            error={errores.get('politica')}
+            control={(props) => (
+              <select {...props} className="ui-campo-control" value={f.politica} onChange={(e) => cambiar('politica', e.target.value as Politica)}>
+                {(Object.keys(TEXTO_POLITICA) as Politica[]).map((p) => (
+                  <option key={p} value={p}>
+                    {TEXTO_POLITICA[p]}
+                  </option>
+                ))}
+              </select>
+            )}
+          />
           {f.politica === 'INVITADAS' && (
-            <fieldset className="grupo">
+            <fieldset className="grupo-invitadas" aria-describedby={errorInvitadas ? 'invitadas-error' : undefined}>
               <legend>Universidades invitadas</legend>
               {otras.map((u) => (
                 <label key={u} className="opcion">
                   <input
                     type="checkbox"
                     checked={f.invitadas.includes(u)}
-                    onChange={(e) =>
-                      cambiar('invitadas', e.target.checked ? [...f.invitadas, u] : f.invitadas.filter((x) => x !== u))
-                    }
-                    {...accesible('invitadas')}
+                    onChange={(e) => cambiar('invitadas', e.target.checked ? [...f.invitadas, u] : f.invitadas.filter((x) => x !== u))}
+                    aria-describedby={errorInvitadas ? 'invitadas-error' : undefined}
                   />
                   {u}
                 </label>
               ))}
-              <MensajeCampo campo="invitadas" errores={errores} />
+              {errorInvitadas && (
+                <p id="invitadas-error" className="ui-campo-error">
+                  {errorInvitadas}
+                </p>
+              )}
             </fieldset>
           )}
           <Campo
-            id="cupoExterno"
             etiqueta="Cupo externo (para otras universidades)"
-            ayuda={
-              <>
-                <MensajeCampo campo="cupoExterno" errores={errores} />
-                <p className="ayuda" aria-live="polite">
-                  Cupo interno resultante: {interno ?? '—'}
-                </p>
-              </>
-            }
-          >
-            <input
-              id="cupoExterno"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              value={f.politica === 'SOLO_PROPIA' ? '0' : f.cupoExterno}
-              disabled={f.politica === 'SOLO_PROPIA'}
-              onChange={(e) => cambiar('cupoExterno', e.target.value)}
-              {...accesible('cupoExterno')}
-            />
-          </Campo>
+            id="cupoExterno"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            value={soloPropia ? '0' : f.cupoExterno}
+            disabled={soloPropia}
+            onChange={(e) => cambiar('cupoExterno', e.target.value)}
+            ayuda={soloPropia ? 'Con inscripción solo para tu universidad, el cupo externo es 0.' : undefined}
+            error={errores.get('cupoExterno')}
+          />
+          <p className="resumen-cupos" aria-live="polite">
+            {`Cupo interno resultante: ${internoValido ?? '—'}`}
+          </p>
         </fieldset>
 
-        {errorGeneral && (
-          <p className="aviso aviso-error" role="alert">
-            {errorGeneral}
-          </p>
-        )}
-        <button type="submit" disabled={enviando}>
+        {errorGeneral && <AvisoError mensaje={errorGeneral} />}
+        <Boton type="submit" bloque cargando={enviando}>
           {enviando ? 'Publicando…' : 'Publicar evento'}
-        </button>
+        </Boton>
       </form>
     </section>
   );

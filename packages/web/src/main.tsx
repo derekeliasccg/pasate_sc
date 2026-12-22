@@ -12,7 +12,8 @@ import './estilos/logo.css';
 import './estilos/componentes.css';
 import './estilos/marco.css';
 import './estilos/pantallas.css';
-import './estilos.css';
+import './estilos/organizador.css';
+
 
 const raiz = document.getElementById('raiz');
 if (!raiz) throw new Error('Falta el elemento #raiz en index.html.');

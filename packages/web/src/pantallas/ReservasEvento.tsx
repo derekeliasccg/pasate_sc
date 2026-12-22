@@ -17,9 +17,9 @@ import type { ErrorCliente } from '../api/http';
 import type { ReservaDeEventoApi, ReservasDeEventoApi } from '../api/tipos';
 import { PanelConteos } from '../componentes/PanelConteos';
 import { Cargando } from '../componentes/Cargando';
-import { AvisoError } from '../ui';
 import { fechaHora, fechaYHoras, TEXTO_MODALIDAD, TEXTO_POLITICA_CORTO, TEXTO_TIPO_RESERVA } from '../formato';
 import { useServicios } from '../sesion/Sesion';
+import { AvisoError, Boton, claseBoton, EstadoVacio, Etiqueta, EtiquetaUniversidad, Icono, Insignia } from '../ui';
 
 interface AvisoFila {
   tipo: 'exito' | 'info' | 'error';
@@ -136,7 +136,9 @@ export function ReservasEvento() {
       return (
         <section>
           <AvisoError mensaje={errorCarga.estado === 403 ? MENSAJE_PROHIBIDO : 'Este evento no existe.'} />
-          <Link to="/org/eventos">Volver a Mis eventos</Link>
+          <Link to="/org/eventos" className={claseBoton('secundario')}>
+            Volver a Mis eventos
+          </Link>
         </section>
       );
     }
@@ -146,16 +148,20 @@ export function ReservasEvento() {
   const e = datos.evento;
   return (
     <article>
-      <p>
-        <Link to="/org/eventos">← Mis eventos</Link>
-      </p>
-      <h1>
-        {e.titulo}
-        {e.esDemo && <span className="insignia">Demo</span>}
-      </h1>
-      <p className="meta">
-        {fechaYHoras(e.inicio, e.fin)} (hora de Guayaquil) · {TEXTO_MODALIDAD[e.modalidad]} · {TEXTO_POLITICA_CORTO[e.politica]}
-      </p>
+      <Link to="/org/eventos" className="ficha-volver">
+        ← Mis eventos
+      </Link>
+      <header className="ficha-cabecera">
+        <div className="linea-club">
+          <EtiquetaUniversidad universidad={e.universidadAnfitriona} />
+          {e.esDemo && <Insignia />}
+        </div>
+        <h1>{e.titulo}</h1>
+        <p className="ficha-cuando">
+          <Icono nombre="catalogo" tamano={20} /> {fechaYHoras(e.inicio, e.fin)} (hora de Guayaquil) · {TEXTO_MODALIDAD[e.modalidad]} ·{' '}
+          {TEXTO_POLITICA_CORTO[e.politica]}
+        </p>
+      </header>
       <p>
         Aforo {e.aforo}: {e.cupoInterno} internos y {e.cupoExterno} externos. Libres: {e.disponibles.internos} internos,{' '}
         {e.disponibles.externos} externos.
@@ -180,10 +186,16 @@ export function ReservasEvento() {
       <section aria-labelledby={idTitulo}>
         <h2 id={idTitulo}>Reservas</h2>
         {datos.reservas.length === 0 ? (
-          <div className="aviso">
-            <p>Aún no hay reservas para este evento.</p>
-            <Link to={`/eventos/${encodeURIComponent(e.id)}`}>Ver la ficha que ven los estudiantes</Link>
-          </div>
+          <EstadoVacio
+            nivel={3}
+            icono="reservas"
+            titulo="Aún no hay reservas para este evento"
+            descripcion="Cuando un estudiante reserve, aparecerá aquí y podrás marcar su asistencia."
+          >
+            <Link to={`/eventos/${encodeURIComponent(e.id)}`} className={claseBoton('secundario')}>
+              Ver la ficha que ven los estudiantes
+            </Link>
+          </EstadoVacio>
         ) : (
           // Una sola tabla para todos los anchos (un botón por reserva en el DOM). En pantallas
           // estrechas el CSS la reorganiza en tarjetas apiladas; los roles explícitos conservan la
@@ -236,23 +248,25 @@ function FilaReserva({
         {nombre}
       </th>
       <td role="cell" className="celda-dato" data-label="Universidad">
-        {x.estudiante?.universidad ?? '—'}
+        {x.estudiante ? <EtiquetaUniversidad universidad={x.estudiante.universidad} /> : '—'}
       </td>
       <td role="cell" className="celda-dato" data-label="Carrera">
         {x.estudiante?.carrera || '—'}
       </td>
       <td role="cell" className="celda-dato" data-label="Tipo">
-        {TEXTO_TIPO_RESERVA[x.tipo]}
+        <Etiqueta tono={x.tipo === 'EXTERNA' ? 'info' : 'neutra'}>{TEXTO_TIPO_RESERVA[x.tipo]}</Etiqueta>
       </td>
       <td role="cell" className="celda-asistencia" data-label="Asistencia">
         {x.asistencia ? (
-          <span>Asistió · {fechaHora(x.asistencia)}</span>
+          <Etiqueta tono="exito" icono="exito">
+            Asistió · {fechaHora(x.asistencia)}
+          </Etiqueta>
         ) : (
-          <button type="button" onClick={alMarcar} disabled={marcando}>
+          <Boton cargando={marcando} onClick={alMarcar}>
             {/* El espacio va fuera del texto oculto para que el nombre accesible no pegue las palabras. */}
             {marcando ? 'Marcando…' : 'Marcar asistencia'}{' '}
-            <span className="solo-lector">{marcando ? `la asistencia de ${nombre}` : `de ${nombre}`}</span>
-          </button>
+            <span className="ui-solo-lector">{marcando ? `la asistencia de ${nombre}` : `de ${nombre}`}</span>
+          </Boton>
         )}
         {aviso && (
           <p className={`aviso-fila aviso-fila-${aviso.tipo}`} role={aviso.tipo === 'error' ? 'alert' : 'status'}>

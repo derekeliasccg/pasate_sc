@@ -5,7 +5,7 @@ Documento para retomar el trabajo en otra sesión. No contiene secretos ni datos
 ## Estado
 
 - **Fases 1 a 5 terminadas** y revisadas con Codex: flujo obligatorio completo en local, reglas y reserva atómica, asistencia y conteos, suite de pruebas, infraestructura en CDK y despliegue en AWS con prueba de humo (p95 de 206 ms).
-- **Fase 6 en curso.** Hecho: 11.1 registro de estudiantes (`0bfe629`) y 11.2 Mi perfil (`5dbc44e`).
+- **Fase 6 en curso.** Hecho: 11.1 registro de estudiantes (`0bfe629`), 11.2 Mi perfil (`5dbc44e`), 12.1 Sistema_Visual (`730315b`) y 12.2 pantallas con el nuevo diseño (tres commits `[12.2]`: estructura y acceso, estudiante, organizador).
 - **Alcance elegido para esta entrega (plan A):** terminar el diseño visual (12.1 a 12.3), el README (13.1) y volver a desplegar la web (13.2). Quedan fuera 11.3 (perfiles de club), 11.4 y 11.5 (indicadores ODS 4).
 - **Código de 11.5 guardado aparte:** `git stash list` muestra `stash@{0}: respaldo-11.2-11.5-parcial`. No hacer `drop`. Incluye el permiso `dynamodb:Scan` de la infraestructura, que no está desplegado.
 - **Marca:** el logo y un GIF de 10 s están en `branding/`. La paleta aproximada es marino `#111827`, coral `#FF6B55` y crema `#F8F8F3`, con tipografía tipo Poppins. El GIF queda para las diapositivas de Slidev (opcional, para después).
@@ -15,18 +15,17 @@ Documento para retomar el trabajo en otra sesión. No contiene secretos ni datos
 - Menú del estudiante: Catálogo, Mis reservas y Mi perfil. Menú del organizador: Mis eventos, Publicar evento, Catálogo y Mi perfil.
 - En Mi perfil, el club del organizador es texto de solo lectura; en la ficha del evento el nombre del club no es enlace.
 - La nota está en `design.md` (sección `@pasate/web`); `requirements.md` no se modifica.
+
 ## Pendiente, en este orden (una tarea a la vez, sin paralelo)
 
-1. **12.1** Sistema_Visual a partir del logo: tokens, componentes base, Poppins autohospedada, logo en SVG y favicon. **Hay trabajo parcial sin verificar y sin commit de intentos cancelados**: `packages/web/PRODUCT.md`, `public/`, `src/assets/`, `src/estilos/`, `src/ui/`, y cambios en `index.html`, `package.json` (web), `package-lock.json`, `main.tsx`, `Rutas.tsx`, `Ingresar.tsx` y `estilos.css`. Antes de seguir: revisar con `git status` y `git diff`, correr `npm test` y `npm run typecheck`, y reutilizar lo que sirva o descartarlo. Nada de eso está en GitHub.
-2. **12.2** Aplicar el sistema visual a todas las pantallas, con barra inferior por rol, estados de carga, vacío y error.
-3. **12.3** Auditoría a 360 px, teclado y contraste, `scripts/check-bundle.ts` (JS ≤ 200 KB gzip) y Lighthouse móvil.
-4. **13.1** README (comandos, cuentas demo, arquitectura, guion de demo de 5 minutos, límites, pruebas).
-5. **13.2** Volver a desplegar: la web (`npm run deploy:web`) y la API (`npm run deploy`, por `PUT /yo/perfil`). Ambos pasos necesitan aprobación explícita.
-6. **14** Checkpoint final.
+1. **12.3** Auditoría a 360 px, teclado y contraste, `scripts/check-bundle.ts` (JS ≤ 200 KB gzip) y Lighthouse móvil.
+2. **13.1** README (comandos, cuentas demo, arquitectura, guion de demo de 5 minutos, límites, pruebas).
+3. **13.2** Volver a desplegar: la web (`npm run deploy:web`) y la API (`npm run deploy`, por `PUT /yo/perfil`). Ambos pasos necesitan aprobación explícita.
+4. **14** Checkpoint final.
 
 ## Pendientes fuera del plan
 
-- Codex aún no revisó `fa27c68`, `3753952`, `0bfe629` y `5dbc44e`.
+- Codex aún no revisó `fa27c68`, `3753952`, `0bfe629`, `5dbc44e`, `730315b` y los tres commits de 12.2.
 - Confirmar la suscripción de alertas de SNS desde el correo de AWS.
 - La web desplegada es anterior al registro y a Mi perfil; hasta el próximo despliegue no los muestra.
 - Dos pruebas web (p. ej. `PanelOrganizador.test.tsx`) fallan a veces bajo carga y pasan al repetirlas.

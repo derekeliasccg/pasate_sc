@@ -1,6 +1,6 @@
 /*
- * Componentes base del Sistema_Visual (ui/, tarea 12.1). Prefijo `ui-` para convivir con
- * estilos.css hasta que la tarea 12.2 migre las pantallas. Sin estilos en línea (CSP 'self').
+ * Componentes base del Sistema_Visual (ui/, tareas 12.1 y 12.2). Prefijo `ui-`. Sin estilos en línea
+ * (CSP 'self').
  */
 
 /* Universidades: tres variables por universidad, usadas por etiquetas y avatares. */
@@ -151,6 +151,12 @@
 
 .ui-campo-control:hover {
   border-color: var(--marino);
+}
+
+.ui-campo-control:disabled {
+  background: var(--fondo-hundido);
+  color: var(--texto-suave);
+  cursor: not-allowed;
 }
 
 .ui-campo-con-error .ui-campo-control,

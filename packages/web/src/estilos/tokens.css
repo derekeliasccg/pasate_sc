@@ -52,8 +52,6 @@
   --fondo-hundido: #eeeee4;
   --borde: #d9d9cd;
   --borde-control: #7a8091;
-  /* Alias de estilos.css (pantallas anteriores a 12.2); desaparece al migrarlas. */
-  --fondo-suave: var(--fondo-hundido);
 
   /* Texto */
   --texto: var(--marino);

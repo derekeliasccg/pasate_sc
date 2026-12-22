@@ -44,7 +44,7 @@ function AvisoPerfilPendiente() {
   const { perfilPendiente, descartarPerfilPendiente } = useSesion();
   if (!perfilPendiente) return null;
   return (
-    <Aviso tono="aviso" className="aviso-perfil-pendiente">
+    <Aviso tono="aviso">
       <p>Tu cuenta quedó creada, pero no pudimos guardar tu carrera y semestre. Puedes completarlos más tarde en Mi perfil.</p>
       <div className="aviso-acciones">
         <Link to="/perfil" className={claseBoton('secundario')}>
@@ -81,7 +81,7 @@ function Marco() {
         </div>
         <Navegacion rol={cuenta.rol} />
       </header>
-      <main className="pagina pagina-principal ui-pagina-con-barra">
+      <main className="pagina pagina-principal">
         <AvisoPerfilPendiente />
         <Outlet />
       </main>

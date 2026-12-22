@@ -66,7 +66,7 @@ export function MisReservas() {
   }, [cargar]);
 
   return (
-    <section className="pantalla">
+    <section>
       <h1>Mis reservas</h1>
       <p className="pantalla-lema">Aquí tienes cómo llegar a cada taller que reservaste.</p>
       {r === null && <EsqueletoTarjetas etiqueta="Cargando tus reservas…" cantidad={3} />}

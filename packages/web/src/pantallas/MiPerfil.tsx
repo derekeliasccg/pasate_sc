@@ -91,7 +91,7 @@ export function MiPerfil() {
   }, [cargar]);
 
   return (
-    <section className="pantalla">
+    <section>
       <h1>Mi perfil</h1>
       {r === null && <Cargando texto="Cargando tu perfil…" />}
       {r && !r.ok && <AvisoError mensaje={r.error.mensaje} alReintentar={() => void cargar()} />}
