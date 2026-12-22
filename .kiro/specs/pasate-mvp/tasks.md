@@ -125,7 +125,7 @@ Reglas de ejecución:
 
 ### Fase 3: Asistencia y conteos
 
-- [ ] 5. Marca de asistencia y conteos del panel
+- [x] 5. Marca de asistencia y conteos del panel
   - [x] 5.1 Implementar `conteos.ts` en el core
     - Crear `calcularConteosEvento`, `sumarConteos`, `particionarPorMomento` y `proyectarEstudianteParaOrganizador`
     - _Requirements: 3.9, 11.1, 11.2, 12.4, 12.5, 12.6, 12.7, 12.8_
@@ -140,10 +140,10 @@ Reglas de ejecución:
     - `GET /club/eventos/:id/reservas`: proyección mínima más conteos; 403 si el organizador es de otro club
     - `PUT /club/eventos/:id/reservas/:reservaId/asistencia`: `UpdateItem` condicionado; 200 `{ cambiado: false }` si ya estaba marcada; 403 para estudiantes y organizadores ajenos; 404 si la reserva es de otro evento
     - _Requirements: 11.1, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 12.8_
-  - [ ] 5.5 Escribir la prueba de propiedad de idempotencia de asistencia
+  - [x] 5.5 Escribir la prueba de propiedad de idempotencia de asistencia
     - **Property 14: Marcar asistencia es idempotente**
     - **Validates: Requirements 11.6**
-  - [ ] 5.6 Implementar el panel del organizador en la web
+  - [x] 5.6 Implementar el panel del organizador en la web
     - `/org/eventos`: lista de próximos y pasados con el resumen del club
     - `/org/eventos/:id`: tabla de reservas sin correos con botón para marcar asistencia; tres valores rotulados (ofrecidos, reservas y asistencias externas), desglose por universidad y bloque interno separado; refresco de conteos tras cada marca
     - _Requirements: 11.1, 11.2, 12.1, 12.2, 12.3, 12.8, 12.9_
