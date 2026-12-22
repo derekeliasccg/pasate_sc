@@ -2,7 +2,7 @@
 // solo cambian las dependencias (repositorio, identidad, reloj, log y origen web).
 //
 // Middleware, en orden:
-//   idSolicitud → log JSON → errores (onError con aRespuestaError) → CORS →
+//   idSolicitud → log JSON → errores (onError con aRespuestaError) → CORS (solo si `corsEnApp`) →
 //   origen de la web en métodos que modifican datos (403 ORIGEN_NO_PERMITIDO) → autenticación (401 NO_AUTENTICADO) → carga del Registro_Cuenta (403 CUENTA_SIN_REGISTRO) → ruta.
 // Las rutas públicas (`/salud` y `/local/auth/*`) se saltan la autenticación.
 import { randomUUID } from 'node:crypto';
@@ -88,17 +88,20 @@ export function createApp(deps: Dependencias): Hono<Entorno> {
   // 4. CORS: solo el origen configurado de la Pasate_Web (Req. 1.13). Un origen ajeno no recibe
   // `Access-Control-Allow-Origin`. Sin credenciales: la sesión viaja en `Authorization: Bearer`.
   // PUT es para las rutas de perfil y asistencia del contrato de la API.
-  app.use(
-    '*',
-    cors({
-      origin: (origen) => (origen === deps.origenWeb ? origen : null),
-      allowMethods: ['GET', 'POST', 'PUT'],
-      allowHeaders: ['Authorization', 'Content-Type'],
-      exposeHeaders: [CABECERA_ID_SOLICITUD],
-      credentials: false,
-      maxAge: 600,
-    }),
-  );
+  // En Lambda (`corsEnApp: false`) las cabeceras CORS las pone solo API Gateway.
+  if (deps.corsEnApp ?? true) {
+    app.use(
+      '*',
+      cors({
+        origin: (origen) => (origen === deps.origenWeb ? origen : null),
+        allowMethods: ['GET', 'POST', 'PUT'],
+        allowHeaders: ['Authorization', 'Content-Type'],
+        exposeHeaders: [CABECERA_ID_SOLICITUD],
+        credentials: false,
+        maxAge: 600,
+      }),
+    );
+  }
 
   // 4b. Una solicitud que modifica datos con un `Origin` ajeno no se procesa (403 ORIGEN_NO_PERMITIDO).
   app.use('*', exigirOrigenWeb(deps.origenWeb));

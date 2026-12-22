@@ -13,8 +13,15 @@ export interface Dependencias {
   reloj: () => Date;
   /** Logs JSON sin datos personales (Req. 16.10). */
   log: Logger;
-  /** Único origen aceptado en CORS (Req. 1.13). */
+  /** Único origen aceptado en CORS y en los métodos que modifican datos (Req. 1.13). */
   origenWeb: string;
+  /**
+   * Si la app añade las cabeceras CORS (`true` por defecto, servidor local). En Lambda es `false`:
+   * el CORS lo gestiona API Gateway HTTP API, que responde las solicitudes previas OPTIONS e
+   * ignora las cabeceras CORS de la integración. Así hay una sola fuente de esas cabeceras.
+   * La comprobación de origen de los métodos que modifican datos se aplica siempre.
+   */
+  corsEnApp?: boolean;
   /** Rutas públicas de la Identidad_Local, montadas en `/local/auth` solo en el Entorno_Local. */
   rutasIdentidadLocal?: Hono;
   /**
