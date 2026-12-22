@@ -12,7 +12,7 @@ Documento para retomar el trabajo en otra sesión. No contiene secretos ni datos
 
 ## Pendiente, en este orden (una tarea a la vez, sin paralelo)
 
-1. **12.1** Sistema_Visual a partir del logo: tokens, componentes base, Poppins autohospedada, logo en SVG y favicon. Hay una carpeta sin versionar, `packages/web/src/estilos/`, de un intento cancelado: revisarla o descartarla antes de empezar.
+1. **12.1** Sistema_Visual a partir del logo: tokens, componentes base, Poppins autohospedada, logo en SVG y favicon. **Hay trabajo parcial sin verificar y sin commit de intentos cancelados**: `packages/web/PRODUCT.md`, `public/`, `src/assets/`, `src/estilos/`, `src/ui/`, y cambios en `index.html`, `package.json` (web), `package-lock.json`, `main.tsx`, `Rutas.tsx`, `Ingresar.tsx` y `estilos.css`. Antes de seguir: revisar con `git status` y `git diff`, correr `npm test` y `npm run typecheck`, y reutilizar lo que sirva o descartarlo. Nada de eso está en GitHub.
 2. **12.2** Aplicar el sistema visual a todas las pantallas, con barra inferior por rol, estados de carga, vacío y error.
 3. **12.3** Auditoría a 360 px, teclado y contraste, `scripts/check-bundle.ts` (JS ≤ 200 KB gzip) y Lighthouse móvil.
 4. **13.1** README (comandos, cuentas demo, arquitectura, guion de demo de 5 minutos, límites, pruebas).
