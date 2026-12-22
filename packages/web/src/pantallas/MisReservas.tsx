@@ -11,7 +11,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { Resultado } from '../api/http';
 import type { MiReservaApi } from '../api/tipos';
-import { AvisoError, Cargando } from '../componentes/Rutas';
+import { Cargando } from '../componentes/Cargando';
+import { AvisoError } from '../ui';
 import { fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoSede } from '../formato';
 import { esperarConTemporizador, useServicios, useSesion } from '../sesion/Sesion';
 

@@ -1,7 +1,7 @@
 // Rutas de la Pasate_Web. Sin Sesion solo se pueden abrir /ingresar y /registro (Req. 7.1); todo lo demás
 // pasa por <RutaProtegida>, que decide el menú con el Rol de `GET /yo` (Req. 1.9).
 import { Navigate, Route, Routes } from 'react-router';
-import { NoEncontrada, Proximamente, RutaProtegida, SoloRol } from './componentes/Rutas';
+import { NoEncontrada, RutaProtegida, SoloRol } from './componentes/Rutas';
 import { Catalogo } from './pantallas/Catalogo';
 import { FichaEvento } from './pantallas/FichaEvento';
 import { Ingresar } from './pantallas/Ingresar';
@@ -29,8 +29,6 @@ export function RutasApp() {
             </SoloRol>
           }
         />
-        <Route path="/clubes" element={<Proximamente titulo="Clubes" />} />
-        <Route path="/indicadores" element={<Proximamente titulo="Indicadores" />} />
         <Route path="/perfil" element={<MiPerfil />} />
         <Route
           path="/org/eventos"
@@ -53,14 +51,6 @@ export function RutasApp() {
           element={
             <SoloRol rol="ORGANIZADOR">
               <PublicarEvento />
-            </SoloRol>
-          }
-        />
-        <Route
-          path="/org/club"
-          element={
-            <SoloRol rol="ORGANIZADOR">
-              <Proximamente titulo="Mi club" />
             </SoloRol>
           }
         />

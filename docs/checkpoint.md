@@ -10,6 +10,11 @@ Documento para retomar el trabajo en otra sesión. No contiene secretos ni datos
 - **Código de 11.5 guardado aparte:** `git stash list` muestra `stash@{0}: respaldo-11.2-11.5-parcial`. No hacer `drop`. Incluye el permiso `dynamodb:Scan` de la infraestructura, que no está desplegado.
 - **Marca:** el logo y un GIF de 10 s están en `branding/`. La paleta aproximada es marino `#111827`, coral `#FF6B55` y crema `#F8F8F3`, con tipografía tipo Poppins. El GIF queda para las diapositivas de Slidev (opcional, para después).
 
+## Decisión de alcance de la web (tarea 12.2)
+- Clubes, Indicadores y Mi club quedan fuera de esta entrega (11.3 a 11.5). No hay pantallas "Próximamente": se quitaron del menú y las rutas `/clubes`, `/indicadores` y `/org/club` caen en "Página no encontrada".
+- Menú del estudiante: Catálogo, Mis reservas y Mi perfil. Menú del organizador: Mis eventos, Publicar evento, Catálogo y Mi perfil.
+- En Mi perfil, el club del organizador es texto de solo lectura; en la ficha del evento el nombre del club no es enlace.
+- La nota está en `design.md` (sección `@pasate/web`); `requirements.md` no se modifica.
 ## Pendiente, en este orden (una tarea a la vez, sin paralelo)
 
 1. **12.1** Sistema_Visual a partir del logo: tokens, componentes base, Poppins autohospedada, logo en SVG y favicon. **Hay trabajo parcial sin verificar y sin commit de intentos cancelados**: `packages/web/PRODUCT.md`, `public/`, `src/assets/`, `src/estilos/`, `src/ui/`, y cambios en `index.html`, `package.json` (web), `package-lock.json`, `main.tsx`, `Rutas.tsx`, `Ingresar.tsx` y `estilos.css`. Antes de seguir: revisar con `git status` y `git diff`, correr `npm test` y `npm run typecheck`, y reutilizar lo que sirva o descartarlo. Nada de eso está en GitHub.

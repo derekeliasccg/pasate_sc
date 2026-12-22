@@ -49,7 +49,7 @@ describe('Mi perfil', () => {
     expect(screen.queryByRole('link', { name: 'Ir a Mi club' })).toBeNull();
   });
 
-  it('R3.1 R3.3 R3.4 el organizador ve nombre, apellido, su club en solo lectura y el enlace a Mi club', async () => {
+  it('R3.1 R3.3 R3.4 el organizador ve nombre, apellido y su club en solo lectura, sin enlace a Mi club', async () => {
     renderizarApp('/perfil', { fetch: fetchPerfil(ORGANIZADOR_CON_CLUB).fetch, token: 'tok' });
 
     const solo = await screen.findByLabelText('Datos de tu cuenta (solo lectura)');
@@ -57,7 +57,7 @@ describe('Mi perfil', () => {
     expect(within(solo).getByText('ESPOL')).toBeTruthy();
     expect(within(solo).getByText('Organizador')).toBeTruthy();
     expect(within(solo).getByText('Club de Robótica Ficticio')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Ir a Mi club' }).getAttribute('href')).toBe('/org/club');
+    expect(screen.queryByRole('link', { name: 'Ir a Mi club' })).toBeNull();
 
     expect((screen.getByLabelText('Nombre') as HTMLInputElement).disabled).toBe(false);
     expect((screen.getByLabelText('Apellido') as HTMLInputElement).disabled).toBe(false);

@@ -8,7 +8,8 @@ import { esUniversidad, UNIVERSIDADES, type Universidad } from '@pasate/core';
 import type { Resultado } from '../api/http';
 import type { EventoApi } from '../api/tipos';
 import { EtiquetaElegibilidad } from '../componentes/EtiquetaElegibilidad';
-import { AvisoError, Cargando } from '../componentes/Rutas';
+import { Cargando } from '../componentes/Cargando';
+import { AvisoError } from '../ui';
 import { cuposVisibles, fechaHora, nombreClub, TEXTO_MODALIDAD } from '../formato';
 import { useServicios } from '../sesion/Sesion';
 

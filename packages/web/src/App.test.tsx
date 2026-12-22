@@ -27,16 +27,16 @@ const fetchConCuenta = (cuenta: CuentaApi) =>
   });
 
 describe('Navegación por rol', () => {
-  it('R1.7 un Estudiante ve Catálogo, Mis reservas, Clubes, Indicadores y Mi perfil', async () => {
+  it('R1.7 un Estudiante ve Catálogo, Mis reservas y Mi perfil (Clubes e Indicadores quedan fuera de la entrega)', async () => {
     renderizarApp('/catalogo', { fetch: fetchConCuenta(ESTUDIANTE_UG), token: 'tok' });
 
-    expect(await menuPrincipal()).toEqual(['Catálogo', 'Mis reservas', 'Clubes', 'Indicadores', 'Mi perfil']);
+    expect(await menuPrincipal()).toEqual(['Catálogo', 'Mis reservas', 'Mi perfil']);
   });
 
-  it('R1.8 un Organizador ve Mis eventos, Publicar evento, Mi club, Catálogo, Indicadores y Mi perfil', async () => {
+  it('R1.8 un Organizador ve Mis eventos, Publicar evento, Catálogo y Mi perfil (Mi club e Indicadores quedan fuera de la entrega)', async () => {
     renderizarApp('/catalogo', { fetch: fetchConCuenta(ORGANIZADOR_ESPOL), token: 'tok' });
 
-    expect(await menuPrincipal()).toEqual(['Mis eventos', 'Publicar evento', 'Mi club', 'Catálogo', 'Indicadores', 'Mi perfil']);
+    expect(await menuPrincipal()).toEqual(['Mis eventos', 'Publicar evento', 'Catálogo', 'Mi perfil']);
   });
 
   it('R1.9 la interfaz sale del Rol que devuelve GET /yo, no de un Rol guardado en el navegador', async () => {
@@ -59,6 +59,39 @@ describe('Navegación por rol', () => {
 
     expect(await screen.findByRole('heading', { name: 'Acceso no permitido' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Publicar evento' })).toBeNull();
+    // El aviso lleva a la pantalla de inicio de la interfaz del Estudiante.
+    expect(screen.getByRole('link', { name: 'Ir al catálogo' }).getAttribute('href')).toBe('/catalogo');
+  });
+
+  it('R1.10 un Organizador que abre una pantalla de estudiante ve el aviso con enlace a Mis eventos', async () => {
+    renderizarApp('/mis-reservas', { fetch: fetchConCuenta(ORGANIZADOR_ESPOL), token: 'tok' });
+
+    expect(await screen.findByRole('heading', { name: 'Acceso no permitido' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Ir a Mis eventos' }).getAttribute('href')).toBe('/org/eventos');
+  });
+
+  it.each(['/clubes', '/indicadores', '/org/club'])('R1.7 R1.8 %s no existe en esta entrega: página no encontrada, sin "Próximamente"', async (ruta) => {
+    renderizarApp(ruta, { fetch: fetchConCuenta(ORGANIZADOR_ESPOL), token: 'tok' });
+
+    expect(await screen.findByRole('heading', { name: 'Página no encontrada' })).toBeTruthy();
+    expect(screen.queryByText(/Próximamente/)).toBeNull();
+  });
+
+  it('R1.7 la cabecera muestra la marca, quién eres, tu universidad y Cerrar sesión', async () => {
+    renderizarApp('/catalogo', { fetch: fetchConCuenta(ESTUDIANTE_UG), token: 'tok' });
+
+    const cabecera = await screen.findByRole('banner');
+    expect(within(cabecera).getByRole('img', { name: 'Pásate' })).toBeTruthy();
+    expect(within(cabecera).getByText('Lucía')).toBeTruthy();
+    expect(within(cabecera).getByText('UG')).toBeTruthy();
+    expect(within(cabecera).getByRole('button', { name: 'Cerrar sesión' })).toBeTruthy();
+  });
+
+  it('R1.7 el destino activo del menú lleva aria-current, también en la ficha de un evento', async () => {
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch: fetchConCuenta(ESTUDIANTE_UG), token: 'tok' });
+
+    const nav = await screen.findByRole('navigation', { name: 'Principal' });
+    expect(within(nav).getByRole('link', { current: 'page' }).textContent).toBe('Catálogo');
   });
 });
 

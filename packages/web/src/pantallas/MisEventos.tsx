@@ -8,7 +8,8 @@ import type { Universidad } from '@pasate/core';
 import type { Resultado } from '../api/http';
 import type { EventoClubConConteosApi, MisEventosClubApi } from '../api/tipos';
 import { PanelConteos } from '../componentes/PanelConteos';
-import { AvisoError, Cargando } from '../componentes/Rutas';
+import { Cargando } from '../componentes/Cargando';
+import { AvisoError } from '../ui';
 import { fechaYHoras, TEXTO_MODALIDAD } from '../formato';
 import { useCuenta, useServicios } from '../sesion/Sesion';
 

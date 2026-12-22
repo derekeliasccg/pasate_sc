@@ -2,13 +2,13 @@
 // - Lee la Cuenta con `GET /yo`; correo, Universidad, Rol y Club se muestran como texto de solo
 //   lectura, nunca como campos editables (Req. 3.4).
 // - Estudiante: nombre, apellido, carrera, semestre, intereses y presentación (Req. 3.2).
-//   Organizador: nombre y apellido, con enlace a Mi club (Req. 3.3).
+//   Organizador: nombre y apellido; el club se muestra como texto de solo lectura (Mi club queda
+//   fuera de esta entrega).
 // - Valida con `validarCambiosPerfil` del core (el mismo esquema que la API) antes de enviar y
 //   muestra cada error junto a su campo, también los `campos` de la Respuesta_Error (Req. 3.7, 15.3).
 // - Tras guardar, confirma en la misma pantalla y refresca la Sesion para que la cabecera muestre el
 //   nombre nuevo; si quedan carrera y semestre, retira el aviso de perfil pendiente del registro.
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Link } from 'react-router';
 import {
   claveInteres,
   MAX_INTERESES,
@@ -21,7 +21,8 @@ import {
 } from '@pasate/core';
 import type { ErrorCliente, Resultado } from '../api/http';
 import type { CuentaApi } from '../api/tipos';
-import { AvisoError, Cargando } from '../componentes/Rutas';
+import { Cargando } from '../componentes/Cargando';
+import { AvisoError } from '../ui';
 import { useServicios, useSesion } from '../sesion/Sesion';
 
 const TEXTO_ROL: Readonly<Record<Rol, string>> = {
@@ -208,11 +209,6 @@ function ContenidoPerfil({ cuenta, alGuardar }: { cuenta: CuentaApi; alGuardar: 
         )}
       </dl>
       <p className="ayuda">El correo, la universidad, el rol{esEstudiante ? '' : ' y el club'} no se pueden cambiar.</p>
-      {!esEstudiante && (
-        <p>
-          <Link to="/org/club">Ir a Mi club</Link>
-        </p>
-      )}
 
       <form onSubmit={alEnviar} noValidate className="formulario" aria-label="Editar mi perfil">
         <Campo id="nombre" etiqueta="Nombre" error={errores.get('nombre')}>

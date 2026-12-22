@@ -1,0 +1,137 @@
+/*
+ * Marco de la interfaz (tarea 12.2): contenedor de página, cabecera, pantallas de acceso y estados
+ * de página completa. Usa los tokens de tokens.css; sin estilos en línea (CSP 'self').
+ */
+
+.pagina {
+  width: 100%;
+  max-width: var(--ancho-contenido);
+  margin-inline: auto;
+  padding-inline: var(--espacio-4);
+}
+
+/* La barra inferior fija no debe tapar el final del contenido. */
+.pagina-principal {
+  padding-top: var(--espacio-2);
+  padding-bottom: calc(var(--alto-barra-inferior) + var(--espacio-6) + env(safe-area-inset-bottom, 0px));
+}
+
+.pagina-simple {
+  display: grid;
+  gap: var(--espacio-4);
+  padding-block: var(--espacio-5);
+}
+
+/* Cabecera: marca a la izquierda, "Cerrar sesión" a la derecha y, bajo ellos en móvil, quién eres. */
+.cabecera {
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borde);
+}
+
+.cabecera-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-1) var(--espacio-3);
+  padding-block: var(--espacio-2);
+}
+
+.cabecera-marca {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espacio-2);
+  min-height: var(--tactil-min);
+  margin-right: auto;
+  color: inherit;
+  text-decoration: none;
+}
+
+.cabecera-usuario {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%;
+  gap: var(--espacio-2);
+  order: 3;
+  min-width: 0;
+  margin: 0;
+  padding-bottom: var(--espacio-1);
+}
+
+.cabecera-nombre {
+  min-width: 0;
+  font-weight: var(--peso-medio);
+  overflow-wrap: anywhere;
+}
+
+.cabecera-salir {
+  order: 2;
+}
+
+@media (min-width: 640px) {
+  .cabecera-usuario {
+    flex-basis: auto;
+    order: 2;
+    padding-bottom: 0;
+  }
+
+  .cabecera-salir {
+    order: 3;
+  }
+}
+
+@media (min-width: 768px) {
+  /* La barra de navegación ya trae su propio borde inferior. */
+  .cabecera {
+    border-bottom: 0;
+  }
+
+  .pagina-principal {
+    padding-bottom: var(--espacio-7);
+  }
+}
+
+/* Pantallas de ingreso y registro */
+.acceso {
+  max-width: 30rem;
+  padding-block: var(--espacio-5) var(--espacio-7);
+}
+
+.acceso-marca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio-3);
+}
+
+.acceso h1 {
+  margin-top: var(--espacio-4);
+}
+
+.acceso-lema {
+  margin: 0;
+  color: var(--texto-suave);
+}
+
+.acceso-pie {
+  margin-top: var(--espacio-5);
+  text-align: center;
+}
+
+.formulario {
+  display: grid;
+  gap: var(--espacio-1);
+}
+
+/* Estados de carga de página */
+.cargando {
+  display: grid;
+  gap: var(--espacio-4);
+  padding-top: var(--espacio-4);
+}
+
+/* Acciones junto a un aviso (p. ej. "Ir a Mi perfil" y "Entendido"). */
+.aviso-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio-2);
+}

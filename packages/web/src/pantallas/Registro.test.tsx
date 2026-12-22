@@ -135,7 +135,7 @@ describe('Pantalla /registro', { timeout: 20_000 }, () => {
 
     const correo = screen.getByLabelText('Correo');
     expect(correo.getAttribute('aria-invalid')).toBe('true');
-    expect(document.getElementById('error-correo')?.textContent).toBe(MENSAJE_DOMINIO_NO_PERMITIDO);
+    expect(document.getElementById('correo-error')?.textContent).toBe(MENSAJE_DOMINIO_NO_PERMITIDO);
     expect(MENSAJE_DOMINIO_NO_PERMITIDO).toContain('@espol.demo.test, @ug.demo.test o @ucsg.demo.test');
     expect(fetch.llamadas.filter((l) => l.url.includes('/local/auth/'))).toHaveLength(0);
   });
@@ -183,7 +183,7 @@ describe('Pantalla /registro', { timeout: 20_000 }, () => {
     await llenar(usuario);
     await crear(usuario);
 
-    await waitFor(() => expect(document.getElementById('error-correo')?.textContent).toBe(MENSAJE_CORREO_EXISTENTE));
+    await waitFor(() => expect(document.getElementById('correo-error')?.textContent).toBe(MENSAJE_CORREO_EXISTENTE));
     expect(screen.getByLabelText('Correo').getAttribute('aria-invalid')).toBe('true');
     expect(ubicacionActual()).toBe('/registro');
   });
@@ -314,7 +314,7 @@ describe('Pantalla /registro con Cognito', { timeout: 20_000 }, () => {
     await llenar(usuario);
     await crear(usuario);
 
-    await waitFor(() => expect(document.getElementById('error-correo')?.textContent).toBe(MENSAJE_CORREO_EXISTENTE));
+    await waitFor(() => expect(document.getElementById('correo-error')?.textContent).toBe(MENSAJE_CORREO_EXISTENTE));
     expect(amplify.signIn).not.toHaveBeenCalled();
     expect(fetch.llamadas).toHaveLength(0);
   });

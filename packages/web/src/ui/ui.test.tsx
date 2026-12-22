@@ -9,10 +9,12 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import {
   AvatarIniciales,
+  Aviso,
   AvisoError,
   BarraNav,
   Boton,
   Campo,
+  claseBoton,
   EstadoVacio,
   Esqueleto,
   Etiqueta,
@@ -274,5 +276,56 @@ describe('Logo', () => {
     const dentro = LOGO_CSS.slice(LOGO_CSS.indexOf('@media (prefers-reduced-motion: no-preference)'));
     expect(dentro).toContain('.ui-logo-animado .ui-logo-tinta');
     expect(LOGO_CSS.slice(0, LOGO_CSS.indexOf('@media'))).not.toMatch(/animation:\s*ui-logo-dibujar/);
+  });
+});
+
+describe('Aviso (tarea 12.2)', () => {
+  it('R14.6 una confirmación es un estado nombrado por su título, con icono decorativo', () => {
+    const { container } = render(
+      <Aviso tono="exito" titulo="¡Reserva confirmada!">
+        <p>Tu cupo está reservado.</p>
+      </Aviso>,
+    );
+    const estado = screen.getByRole('status', { name: '¡Reserva confirmada!' });
+    expect(within(estado).getByRole('heading', { level: 2 })).toBeTruthy();
+    expect(within(estado).getByText('Tu cupo está reservado.')).toBeTruthy();
+    expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(estado.className).toContain('ui-aviso-exito');
+  });
+
+  it('R14.1 una nota fija usa role="note" y contiene solo su texto', () => {
+    render(<Aviso role="note">Pásate es una demo.</Aviso>);
+    expect(screen.getByRole('note').textContent).toBe('Pásate es una demo.');
+  });
+});
+
+describe('Boton y enlaces con forma de botón (tarea 12.2)', () => {
+  it('R15.2 claseBoton da a un enlace las mismas clases que el botón', () => {
+    expect(claseBoton()).toBe('ui-boton ui-boton-primario');
+    expect(claseBoton('secundario', true)).toBe('ui-boton ui-boton-secundario ui-boton-bloque');
+  });
+});
+
+describe('EstadoVacio de página (tarea 12.2)', () => {
+  it('R1.10 admite un encabezado de nivel 1 para pantallas completas', () => {
+    render(<EstadoVacio nivel={1} titulo="Acceso no permitido" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Acceso no permitido' })).toBeTruthy();
+  });
+});
+
+describe('BarraNav con activoEn (tarea 12.2)', () => {
+  const destinos = [
+    { etiqueta: 'Catálogo', ruta: '/catalogo', icono: 'catalogo', activoEn: (r: string) => r.startsWith('/eventos/') || r === '/catalogo' },
+    { etiqueta: 'Mi perfil', ruta: '/perfil', icono: 'perfil' },
+  ] as const;
+
+  it('R1.7 marca como activo el destino cuyo activoEn acepta la ruta actual, y solo uno', () => {
+    render(
+      <MemoryRouter initialEntries={['/eventos/evt-1']}>
+        <BarraNav destinos={destinos} />
+      </MemoryRouter>,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Principal' });
+    expect(within(nav).getAllByRole('link', { current: 'page' }).map((e) => e.textContent)).toEqual(['Catálogo']);
   });
 });

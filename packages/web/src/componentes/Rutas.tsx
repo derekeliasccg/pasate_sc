@@ -1,32 +1,12 @@
-// Guardas de ruta. Sin Sesion solo son accesibles /ingresar y /registro (Req. 7.1); la ruta pedida viaja en
-// `/ingresar?destino=` para volver a ella tras el inicio de sesión (Req. 7.12).
+// Guardas de ruta y marco de la interfaz. Sin Sesion solo son accesibles /ingresar y /registro (Req. 7.1);
+// la ruta pedida viaja en `/ingresar?destino=` para volver a ella tras el inicio de sesión (Req. 7.12).
 import type { ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import type { Rol } from '@pasate/core';
 import { useCuenta, useSesion } from '../sesion/Sesion';
-import { Insignia, Logo } from '../ui';
-import { Navegacion } from './Navegacion';
-
-export function Cargando({ texto = 'Cargando…' }: { texto?: string }) {
-  return (
-    <p className="cargando" role="status">
-      {texto}
-    </p>
-  );
-}
-
-export function AvisoError({ mensaje, alReintentar }: { mensaje: string; alReintentar?: () => void }) {
-  return (
-    <div className="aviso aviso-error" role="alert">
-      <p>{mensaje}</p>
-      {alReintentar && (
-        <button type="button" onClick={alReintentar}>
-          Reintentar
-        </button>
-      )}
-    </div>
-  );
-}
+import { AvatarIniciales, Aviso, AvisoError, Boton, claseBoton, EstadoVacio, EtiquetaUniversidad, Insignia, Logo } from '../ui';
+import { Cargando } from './Cargando';
+import { INICIO_POR_ROL, Navegacion } from './Navegacion';
 
 /** `/ingresar` con la ruta pedida codificada en `destino`; la raíz no necesita destino. */
 function rutaIngresar(destino: string): string {
@@ -37,12 +17,19 @@ function rutaIngresar(destino: string): string {
 export function RutaProtegida() {
   const { estado, recargar } = useSesion();
   const { pathname, search } = useLocation();
-  if (estado.tipo === 'cargando') return <Cargando texto="Cargando tu sesión…" />;
+  if (estado.tipo === 'cargando') {
+    return (
+      <main className="pagina pagina-simple">
+        <Cargando texto="Cargando tu sesión…" />
+      </main>
+    );
+  }
   if (estado.tipo === 'anonima') return <Navigate to={rutaIngresar(`${pathname}${search}`)} replace />;
   if (estado.tipo === 'error') {
     return (
-      <main className="contenedor">
-        <AvisoError mensaje={estado.error.mensaje} alReintentar={() => void recargar()} />
+      <main className="pagina pagina-simple">
+        <Logo />
+        <AvisoError mensaje={estado.error.mensaje} idSolicitud={estado.error.idSolicitud || undefined} alReintentar={() => void recargar()} />
       </main>
     );
   }
@@ -57,39 +44,44 @@ function AvisoPerfilPendiente() {
   const { perfilPendiente, descartarPerfilPendiente } = useSesion();
   if (!perfilPendiente) return null;
   return (
-    <div className="aviso" role="status">
+    <Aviso tono="aviso" className="aviso-perfil-pendiente">
       <p>Tu cuenta quedó creada, pero no pudimos guardar tu carrera y semestre. Puedes completarlos más tarde en Mi perfil.</p>
-      <Link to="/perfil">Ir a Mi perfil</Link>{' '}
-      <button type="button" className="boton-secundario" onClick={descartarPerfilPendiente}>
-        Entendido
-      </button>
-    </div>
+      <div className="aviso-acciones">
+        <Link to="/perfil" className={claseBoton('secundario')}>
+          Ir a Mi perfil
+        </Link>
+        <Boton variante="fantasma" onClick={descartarPerfilPendiente}>
+          Entendido
+        </Boton>
+      </div>
+    </Aviso>
   );
 }
 
 function Marco() {
   const cuenta = useCuenta();
   const { cerrarSesion } = useSesion();
+  const nombreCompleto = `${cuenta.nombre} ${cuenta.apellido}`.trim();
   return (
     <>
       <header className="cabecera">
-        <div className="contenedor cabecera-fila">
-          <span className="marca">
+        <div className="pagina cabecera-fila">
+          <Link to="/catalogo" className="cabecera-marca">
             <Logo />
             <Insignia />
-          </span>
-          <span className="usuario">
-            {cuenta.nombre} · {cuenta.universidad}
-          </span>
-          <button type="button" className="boton-secundario" onClick={() => void cerrarSesion()}>
+          </Link>
+          <p className="cabecera-usuario">
+            <AvatarIniciales nombre={nombreCompleto} universidad={cuenta.universidad} tamano="sm" decorativo />
+            <span className="cabecera-nombre">{cuenta.nombre}</span>
+            <EtiquetaUniversidad universidad={cuenta.universidad} />
+          </p>
+          <Boton variante="secundario" className="cabecera-salir" onClick={() => void cerrarSesion()}>
             Cerrar sesión
-          </button>
+          </Boton>
         </div>
-        <div className="contenedor">
-          <Navegacion rol={cuenta.rol} />
-        </div>
+        <Navegacion rol={cuenta.rol} />
       </header>
-      <main className="contenedor">
+      <main className="pagina pagina-principal ui-pagina-con-barra">
         <AvisoPerfilPendiente />
         <Outlet />
       </main>
@@ -97,33 +89,35 @@ function Marco() {
   );
 }
 
-/** Muestra la pantalla solo al Rol indicado; al resto, un aviso con enlace al Catálogo. */
+/**
+ * Muestra la pantalla solo al Rol indicado; al resto, el aviso de acceso no permitido con el enlace
+ * a la pantalla de inicio de su propia interfaz (Req. 1.10).
+ */
 export function SoloRol({ rol, children }: { rol: Rol; children: ReactNode }) {
   const cuenta = useCuenta();
   if (cuenta.rol === rol) return <>{children}</>;
+  const inicio = INICIO_POR_ROL[cuenta.rol];
+  const descripcion =
+    rol === 'ORGANIZADOR'
+      ? 'Esta pantalla es de la interfaz de organizadores y tu cuenta es de estudiante.'
+      : 'Esta pantalla es de la interfaz de estudiantes y tu cuenta es de organizador.';
   return (
-    <section className="aviso" role="alert">
-      <h1>Acceso no permitido</h1>
-      <p>Esta pantalla no está disponible para tu cuenta.</p>
-      <Link to="/catalogo">Ir al catálogo</Link>
-    </section>
-  );
-}
-
-export function Proximamente({ titulo }: { titulo: string }) {
-  return (
-    <section>
-      <h1>{titulo}</h1>
-      <p>Próximamente.</p>
-    </section>
+    <EstadoVacio nivel={1} icono="alerta" titulo="Acceso no permitido" descripcion={descripcion}>
+      <Link to={inicio.ruta} className={claseBoton()}>
+        {inicio.texto}
+      </Link>
+    </EstadoVacio>
   );
 }
 
 export function NoEncontrada() {
+  const cuenta = useCuenta();
+  const inicio = INICIO_POR_ROL[cuenta.rol];
   return (
-    <section>
-      <h1>Página no encontrada</h1>
-      <Link to="/catalogo">Ir al catálogo</Link>
-    </section>
+    <EstadoVacio nivel={1} icono="vacio" titulo="Página no encontrada" descripcion="La dirección no existe o ya no está disponible.">
+      <Link to={inicio.ruta} className={claseBoton()}>
+        {inicio.texto}
+      </Link>
+    </EstadoVacio>
   );
 }

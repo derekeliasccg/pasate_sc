@@ -1,8 +1,9 @@
-// Componentes base del Sistema_Visual (tarea 12.1). La tarea 12.2 los aplica a las pantallas.
+// Componentes base del Sistema_Visual (tareas 12.1 y 12.2).
 export { AvatarIniciales, iniciales, type AvatarInicialesProps } from './AvatarIniciales';
+export { Aviso, type AvisoProps, type TonoAviso } from './Aviso';
 export { AvisoError, type AvisoErrorProps } from './AvisoError';
 export { BarraNav, type BarraNavProps, type DestinoNav } from './BarraNav';
-export { Boton, type BotonProps, type VarianteBoton } from './Boton';
+export { Boton, claseBoton, type BotonProps, type VarianteBoton } from './Boton';
 export { Campo, type CampoProps, type PropsControl } from './Campo';
 export { EstadoVacio, type EstadoVacioProps } from './EstadoVacio';
 export { Esqueleto, type EsqueletoProps } from './Esqueleto';

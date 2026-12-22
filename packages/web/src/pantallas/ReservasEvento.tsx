@@ -16,7 +16,8 @@ import { Link, useParams } from 'react-router';
 import type { ErrorCliente } from '../api/http';
 import type { ReservaDeEventoApi, ReservasDeEventoApi } from '../api/tipos';
 import { PanelConteos } from '../componentes/PanelConteos';
-import { AvisoError, Cargando } from '../componentes/Rutas';
+import { Cargando } from '../componentes/Cargando';
+import { AvisoError } from '../ui';
 import { fechaHora, fechaYHoras, TEXTO_MODALIDAD, TEXTO_POLITICA_CORTO, TEXTO_TIPO_RESERVA } from '../formato';
 import { useServicios } from '../sesion/Sesion';
 

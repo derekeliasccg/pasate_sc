@@ -5,7 +5,7 @@
 //   Respuesta_Error: los que traen `campos` se muestran junto al campo; TOPE_REGISTROS es un aviso.
 // - Tras el registro la Sesion ya está activa: se abre `?destino=` (o el Catálogo) sin pedir un
 //   nuevo inicio de sesión.
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import {
   listaDominiosPermitidos,
@@ -19,6 +19,7 @@ import type { ErrorCliente } from '../api/http';
 import { CODIGO_CUENTA_CREADA_SIN_SESION } from '../auth/tipos';
 import { consultaDestino, rutaTrasIngresar } from '../sesion/destino';
 import { useSesion } from '../sesion/Sesion';
+import { Aviso, AvisoError, Boton, Campo, claseBoton, Insignia, Logo } from '../ui';
 
 export const AVISO_DEMO_REGISTRO = `Pásate es una demo. Solo acepta correos ${listaDominiosPermitidos()}. No ingreses datos personales reales.`;
 
@@ -48,27 +49,6 @@ function validar(f: Formulario): { ok: true; datos: DatosRegistro } | { ok: fals
   return { ok: true, datos: { ...r.datos, correo: normalizarCorreo(r.datos.correo) } };
 }
 
-const idError = (campo: string) => `error-${campo}`;
-
-function Campo({ id, etiqueta, error, ayuda, children }: { id: string; etiqueta: string; error?: string; ayuda?: string; children: ReactNode }) {
-  return (
-    <div className="campo">
-      <label htmlFor={id}>{etiqueta}</label>
-      {ayuda && (
-        <p id={`ayuda-${id}`} className="ayuda">
-          {ayuda}
-        </p>
-      )}
-      {children}
-      {error && (
-        <p id={idError(id)} className="error-campo">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 type AvisoGeneral = { tipo: 'campos' } | { tipo: 'aviso'; mensaje: string; ingresar?: boolean } | { tipo: 'reintentar'; mensaje: string };
 
 export function Registro() {
@@ -84,14 +64,6 @@ export function Registro() {
   if (estado.tipo === 'activa') return <Navigate to={destino} replace />;
 
   const cambiar = (clave: keyof Formulario, valor: string) => setF((prev) => ({ ...prev, [clave]: valor }));
-  const accesible = (campo: string, conAyuda = false) => {
-    const descripciones = [conAyuda ? `ayuda-${campo}` : null, errores.has(campo) ? idError(campo) : null].filter(Boolean);
-    return {
-      ...(errores.has(campo) ? { 'aria-invalid': true as const } : {}),
-      ...(descripciones.length > 0 ? { 'aria-describedby': descripciones.join(' ') } : {}),
-    };
-  };
-
   function mostrarError(error: ErrorCliente) {
     const campos = (error.campos ?? []).filter((c) => CAMPOS.has(c.campo));
     if (campos.length > 0) {
@@ -127,93 +99,90 @@ export function Registro() {
     if (!enviando) void enviar();
   }
 
+
   return (
-    <main className="contenedor contenedor-estrecho">
-      <h1>
-        Crea tu cuenta de estudiante <span className="insignia">Demo</span>
-      </h1>
-      <p className="aviso" role="note">
+    <main className="pagina acceso">
+      <div className="acceso-marca">
+        <Logo />
+        <Insignia />
+      </div>
+      <h1>Crea tu cuenta de estudiante</h1>
+      <Aviso role="note" tono="aviso">
         {AVISO_DEMO_REGISTRO}
-      </p>
+      </Aviso>
       <form onSubmit={alEnviar} noValidate className="formulario">
-        <Campo id="correo" etiqueta="Correo" error={errores.get('correo')} ayuda={`Usa un correo ${listaDominiosPermitidos()}.`}>
-          <input
-            id="correo"
-            type="email"
-            autoComplete="email"
-            value={f.correo}
-            onChange={(e) => cambiar('correo', e.target.value)}
-            maxLength={254}
-            {...accesible('correo', true)}
-          />
-        </Campo>
         <Campo
-          id="contrasena"
+          etiqueta="Correo"
+          type="email"
+          autoComplete="email"
+          maxLength={254}
+          value={f.correo}
+          onChange={(e) => cambiar('correo', e.target.value)}
+          ayuda={`Usa un correo ${listaDominiosPermitidos()}.`}
+          error={errores.get('correo')}
+          id="correo"
+        />
+        <Campo
           etiqueta="Contraseña"
-          error={errores.get('contrasena')}
+          type="password"
+          autoComplete="new-password"
+          value={f.contrasena}
+          onChange={(e) => cambiar('contrasena', e.target.value)}
           ayuda="Al menos 10 caracteres, una letra minúscula y un número, sin espacios."
-        >
-          <input
-            id="contrasena"
-            type="password"
-            autoComplete="new-password"
-            value={f.contrasena}
-            onChange={(e) => cambiar('contrasena', e.target.value)}
-            {...accesible('contrasena', true)}
-          />
-        </Campo>
-        <Campo id="nombre" etiqueta="Nombre" error={errores.get('nombre')}>
-          <input id="nombre" autoComplete="given-name" value={f.nombre} onChange={(e) => cambiar('nombre', e.target.value)} {...accesible('nombre')} />
-        </Campo>
-        <Campo id="apellido" etiqueta="Apellido" error={errores.get('apellido')}>
-          <input
-            id="apellido"
-            autoComplete="family-name"
-            value={f.apellido}
-            onChange={(e) => cambiar('apellido', e.target.value)}
-            {...accesible('apellido')}
-          />
-        </Campo>
-        <Campo id="carrera" etiqueta="Carrera" error={errores.get('carrera')}>
-          <input id="carrera" value={f.carrera} onChange={(e) => cambiar('carrera', e.target.value)} {...accesible('carrera')} />
-        </Campo>
-        <Campo id="semestre" etiqueta="Semestre (1 a 12)" error={errores.get('semestre')}>
-          <input
-            id="semestre"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={12}
-            step={1}
-            value={f.semestre}
-            onChange={(e) => cambiar('semestre', e.target.value)}
-            {...accesible('semestre')}
-          />
-        </Campo>
-        {aviso?.tipo === 'campos' && (
-          <p className="aviso aviso-error" role="alert">
-            Revisa los campos marcados.
-          </p>
-        )}
+          error={errores.get('contrasena')}
+          id="contrasena"
+        />
+        <Campo
+          etiqueta="Nombre"
+          autoComplete="given-name"
+          value={f.nombre}
+          onChange={(e) => cambiar('nombre', e.target.value)}
+          error={errores.get('nombre')}
+          id="nombre"
+        />
+        <Campo
+          etiqueta="Apellido"
+          autoComplete="family-name"
+          value={f.apellido}
+          onChange={(e) => cambiar('apellido', e.target.value)}
+          error={errores.get('apellido')}
+          id="apellido"
+        />
+        <Campo
+          etiqueta="Carrera"
+          value={f.carrera}
+          onChange={(e) => cambiar('carrera', e.target.value)}
+          error={errores.get('carrera')}
+          id="carrera"
+        />
+        <Campo
+          etiqueta="Semestre (1 a 12)"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={12}
+          step={1}
+          value={f.semestre}
+          onChange={(e) => cambiar('semestre', e.target.value)}
+          error={errores.get('semestre')}
+          id="semestre"
+        />
+        {aviso?.tipo === 'campos' && <AvisoError mensaje="Revisa los campos marcados." />}
         {aviso?.tipo === 'aviso' && (
-          <div className="aviso aviso-error" role="alert">
-            <p>{aviso.mensaje}</p>
-            {aviso.ingresar && <Link to={`/ingresar${consultaDestino(params.get('destino'))}`}>Ir a ingresar</Link>}
-          </div>
+          <AvisoError mensaje={aviso.mensaje}>
+            {aviso.ingresar && (
+              <Link to={`/ingresar${consultaDestino(params.get('destino'))}`} className={claseBoton('secundario')}>
+                Ir a ingresar
+              </Link>
+            )}
+          </AvisoError>
         )}
-        {aviso?.tipo === 'reintentar' && (
-          <div className="aviso aviso-error" role="alert">
-            <p>{aviso.mensaje}</p>
-            <button type="button" onClick={() => void enviar()} disabled={enviando}>
-              Reintentar
-            </button>
-          </div>
-        )}
-        <button type="submit" disabled={enviando}>
+        {aviso?.tipo === 'reintentar' && <AvisoError mensaje={aviso.mensaje} alReintentar={enviando ? undefined : () => void enviar()} />}
+        <Boton type="submit" bloque cargando={enviando}>
           {enviando ? 'Creando tu cuenta…' : 'Crear cuenta'}
-        </button>
+        </Boton>
       </form>
-      <p>
+      <p className="acceso-pie">
         ¿Ya tienes cuenta? <Link to={`/ingresar${consultaDestino(params.get('destino'))}`}>Ingresa</Link>
       </p>
     </main>

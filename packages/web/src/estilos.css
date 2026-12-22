@@ -2,22 +2,6 @@
    migra estas pantallas a los componentes de ui/. */
 
 
-.contenedor {
-  width: 100%;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 0 16px;
-}
-
-.contenedor-estrecho {
-  max-width: 480px;
-  padding-top: 32px;
-}
-
-main.contenedor {
-  padding-bottom: 32px;
-}
-
 button {
   min-height: var(--tactil-min);
   padding: 8px 16px;
@@ -39,53 +23,6 @@ button:disabled {
   background: transparent;
   color: var(--primario);
   border: 1px solid var(--primario);
-}
-
-/* Cabecera y menú */
-.cabecera {
-  border-bottom: 1px solid var(--borde);
-  background: var(--fondo-suave);
-}
-
-.cabecera-fila {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  padding-top: 8px;
-}
-
-.marca {
-  font-weight: 700;
-  font-size: 1.2rem;
-}
-
-.usuario {
-  flex: 1;
-  color: var(--texto-suave);
-}
-
-.nav ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 0;
-  padding: 4px 0 8px;
-  list-style: none;
-}
-
-.nav a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tactil-min);
-  padding: 0 12px;
-  border-radius: 8px;
-  text-decoration: none;
-}
-
-.nav a.active {
-  background: var(--primario);
-  color: var(--primario-texto);
 }
 
 .insignia {
@@ -244,11 +181,6 @@ button:disabled {
 }
 
 /* Formularios */
-.formulario {
-  display: grid;
-  gap: 16px;
-}
-
 fieldset {
   margin: 0;
   padding: 12px 16px;

@@ -15,7 +15,8 @@ import type { ErrorCliente } from '../api/http';
 import type { ElegibilidadApi, EventoApi, ReservaCreadaApi } from '../api/tipos';
 import { CopiarEnlace } from '../componentes/CopiarEnlace';
 import { EtiquetaElegibilidad } from '../componentes/EtiquetaElegibilidad';
-import { AvisoError, Cargando } from '../componentes/Rutas';
+import { Cargando } from '../componentes/Cargando';
+import { AvisoError } from '../ui';
 import { cuposVisibles, fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoPolitica, textoSede } from '../formato';
 import { useCuenta, useServicios, useSesion } from '../sesion/Sesion';
 

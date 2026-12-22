@@ -7,14 +7,14 @@ export interface EstadoVacioProps {
   descripcion?: string;
   icono?: NombreIcono;
   /** Nivel del encabezado según el lugar de la página. */
-  nivel?: 2 | 3;
+  nivel?: 1 | 2 | 3;
   /** Acción siguiente (un enlace o un botón). */
   children?: ReactNode;
 }
 
 export function EstadoVacio({ titulo, descripcion, icono = 'vacio', nivel = 2, children }: EstadoVacioProps) {
   const idTitulo = useId();
-  const Encabezado = nivel === 2 ? 'h2' : 'h3';
+  const Encabezado = nivel === 1 ? 'h1' : nivel === 2 ? 'h2' : 'h3';
   return (
     <section className="ui-vacio" aria-labelledby={idTitulo}>
       <span className="ui-vacio-icono">

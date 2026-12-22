@@ -12,6 +12,11 @@ export interface BotonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   bloque?: boolean;
 }
 
+/** Clases de un botón para un enlace (`<Link>`) que lleva a otra pantalla y debe verse como botón. */
+export function claseBoton(variante: VarianteBoton = 'primario', bloque = false): string {
+  return clases('ui-boton', `ui-boton-${variante}`, bloque && 'ui-boton-bloque');
+}
+
 export function Boton({
   variante = 'primario',
   cargando = false,

@@ -381,6 +381,57 @@ li.ui-tarjeta {
   font-size: var(--texto-xs);
 }
 
+/* Aviso informativo: confirmaciones, notas de demo. El icono y el texto dicen lo que el color refuerza. */
+.ui-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espacio-3);
+  margin: var(--espacio-4) 0;
+  padding: var(--espacio-3) var(--espacio-4);
+  border: 1px solid var(--borde);
+  border-left: 4px solid var(--marino);
+  border-radius: var(--radio-md);
+  background: var(--info-fondo);
+  color: var(--texto);
+}
+
+.ui-aviso .ui-icono {
+  margin-top: 0.15rem;
+}
+
+.ui-aviso-cuerpo {
+  display: grid;
+  gap: var(--espacio-2);
+  min-width: 0;
+}
+
+.ui-aviso-cuerpo > * {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ui-aviso-titulo {
+  font-size: var(--texto-md);
+}
+
+.ui-aviso-exito {
+  border-left-color: var(--exito);
+  background: var(--exito-fondo);
+}
+
+.ui-aviso-exito .ui-icono {
+  color: var(--exito);
+}
+
+.ui-aviso-aviso {
+  border-left-color: var(--aviso);
+  background: var(--aviso-fondo);
+}
+
+.ui-aviso-aviso .ui-icono {
+  color: var(--aviso);
+}
+
 /* Barra de navegación: inferior en móvil, horizontal desde 768 px. */
 .ui-barranav {
   position: fixed;
@@ -445,11 +496,6 @@ li.ui-tarjeta {
   background: var(--coral);
 }
 
-/* La página con barra inferior deja espacio para que no tape el contenido. */
-.ui-pagina-con-barra {
-  padding-bottom: calc(var(--alto-barra-inferior) + var(--espacio-4));
-}
-
 @media (min-width: 768px) {
   .ui-barranav {
     position: static;
@@ -481,10 +527,6 @@ li.ui-tarjeta {
     top: auto;
     height: 3px;
     border-radius: var(--radio-sm) var(--radio-sm) 0 0;
-  }
-
-  .ui-pagina-con-barra {
-    padding-bottom: 0;
   }
 }
 
