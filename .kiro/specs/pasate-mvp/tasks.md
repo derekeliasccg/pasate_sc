@@ -224,7 +224,7 @@ Reglas de ejecución:
 
 ### Fase 6: Pulido (funciones deseables, UI y README)
 
-- [ ] 11. Funciones deseables
+- [x] 11. Funciones deseables
   - [x] 11.1 Implementar el registro de estudiantes
     - `POST /local/auth/registro` con las mismas funciones del core
     - Pantalla `/registro` con validación zod, aviso de demo y la lista de dominios
@@ -242,7 +242,7 @@ Reglas de ejecución:
     - Un organizador de otro club no puede editar un club ajeno
     - Los valores de universidad o rol enviados en el registro o en el perfil no cambian nada
     - _Requirements: 18.6, 18.7_
-  - [-] 11.5 Implementar la Vista_Indicadores
+  - [x] 11.5 Implementar la Vista_Indicadores
     - `calcularIndicadores` en el core, `GET /indicadores` (solo agregados) y la pantalla con definiciones de una línea para cupo ofrecido, reserva y asistencia
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5_
   - [ ]* 11.6 Escribir la prueba de propiedad de conservación de indicadores
