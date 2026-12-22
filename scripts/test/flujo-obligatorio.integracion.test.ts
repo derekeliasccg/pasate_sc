@@ -5,13 +5,18 @@
 // Es un solo caso secuencial: cada paso usa lo que dejó el anterior (el evento publicado, la
 // reserva, la marca), así se puede ejecutar solo con `-t R18.10` sin depender del orden.
 //
+// Mis reservas y Mis eventos leen GSI2, que es eventualmente consistente: esos GET se repiten con
+// `esperarHasta` (plazo de 5 s). Las fichas y el panel usan lecturas consistentes y no se repiten,
+// ni tampoco ningún POST o PUT.
+//
 // Requiere `npm run local:db`. Tabla de nombre único que se borra al final; contraseña generada.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GetCommand } from '@aws-sdk/lib-dynamodb';
 import { clave } from '@pasate/api/items';
 import { partesLocales, sumarConteos, type ConteosEvento } from '@pasate/core';
 import { ID_CLUB, ID_CUENTA, ID_EVENTO } from '../datos-demo';
-import { levantarServidorPrueba, type ServidorPrueba } from './apoyo/servidor';
+import { ESPERA_GSI2, esperarHasta } from './apoyo/esperar';
+import { levantarServidorPrueba, type RespuestaPrueba, type ServidorPrueba } from './apoyo/servidor';
 
 const ORGANIZADORA_ESPOL = 'valeria.ortiz@espol.demo.test';
 const ORGANIZADOR_UG = 'andres.villacis@ug.demo.test';
@@ -30,6 +35,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await entorno?.cerrar();
 });
+
+const reservasDe = (r: RespuestaPrueba) => (r.cuerpo?.reservas ?? []) as Array<Record<string, any>>;
 
 /** Conteos esperados del evento publicado (cupo externo 1, una Reserva_Externa de UG). */
 function conteosConReservaUg(asistencias: number): ConteosEvento {
@@ -127,7 +134,12 @@ describe('Flujo obligatorio de extremo a extremo contra el servidor local', () =
       const reserva = await pedir(`/eventos/${eventoId}/reservas`, { token: tokenUg, cuerpo: {} });
       expect(reserva.estado, 'paso 4: reservar con UG invitada').toBe(201);
       expect(reserva.cuerpo).toMatchObject({ reserva: { eventoId, tipo: 'EXTERNA' }, sede: SEDE, instrucciones: INSTRUCCIONES });
-      const misReservas = await pedir('/yo/reservas', { token: tokenUg });
+      // Mis reservas lee GSI2 (eventual): se repite solo el GET hasta que aparezca la reserva.
+      const misReservas = await esperarHasta(
+        () => pedir('/yo/reservas', { token: tokenUg }),
+        (r) => reservasDe(r).some((x) => x.eventoId === eventoId),
+        { ...ESPERA_GSI2, descripcion: 'paso 4: la reserva en Mis reservas' },
+      );
       expect(misReservas.estado).toBe(200);
       const mias = misReservas.cuerpo.reservas as Array<Record<string, any>>;
       expect(mias.find((r) => r.eventoId === eventoId)).toMatchObject({
@@ -170,7 +182,12 @@ describe('Flujo obligatorio de extremo a extremo contra el servidor local', () =
       const panelTrasSegunda = await pedir(rutaReservas, { token: tokenOrg });
       expect(panelTrasSegunda.cuerpo).toEqual(panelTrasMarca.cuerpo);
 
-      const misEventos = await pedir('/club/eventos', { token: tokenOrg });
+      // Mis eventos lee GSI2 (eventual): se repite solo el GET hasta que aparezca el evento publicado.
+      const misEventos = await esperarHasta(
+        () => pedir('/club/eventos', { token: tokenOrg }),
+        (r) => ((r.cuerpo?.proximos ?? []) as Array<Record<string, any>>).some((e) => e.id === eventoId),
+        { ...ESPERA_GSI2, descripcion: 'paso 6: el evento publicado en Mis eventos' },
+      );
       expect(misEventos.estado).toBe(200);
       const todos = [...misEventos.cuerpo.proximos, ...misEventos.cuerpo.pasados] as Array<Record<string, any>>;
       const enMisEventos = (misEventos.cuerpo.proximos as Array<Record<string, any>>).find((e) => e.id === eventoId);
@@ -178,8 +195,13 @@ describe('Flujo obligatorio de extremo a extremo contra el servidor local', () =
       expect(misEventos.cuerpo.resumen, 'paso 6: resumen del club').toEqual(sumarConteos(todos.map((e) => e.conteos as ConteosEvento)));
       expect(misEventos.cuerpo.resumen.asistenciasExternas).toBeGreaterThanOrEqual(1);
 
-      const misReservasTrasMarca = await pedir('/yo/reservas', { token: tokenUg });
-      const miReserva = (misReservasTrasMarca.cuerpo.reservas as Array<Record<string, any>>).find((r) => r.eventoId === eventoId);
+      // Se espera la marca exacta en GSI2; el PUT no se repite.
+      const misReservasTrasMarca = await esperarHasta(
+        () => pedir('/yo/reservas', { token: tokenUg }),
+        (r) => reservasDe(r).find((x) => x.eventoId === eventoId)?.asistencia === marca1.cuerpo.asistencia,
+        { ...ESPERA_GSI2, descripcion: 'paso 6: la asistencia en Mis reservas' },
+      );
+      const miReserva = reservasDe(misReservasTrasMarca).find((r) => r.eventoId === eventoId);
       expect(miReserva?.asistencia).toBe(marca1.cuerpo.asistencia);
 
       // Paso 7: el organizador de otro club no ve las reservas ni marca asistencias.
