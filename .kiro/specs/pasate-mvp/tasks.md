@@ -249,7 +249,7 @@ Reglas de ejecución:
     - **Property 16: Los indicadores conservan las reservas y asistencias externas**
     - **Validates: Requirements 13.4**
 
-- [ ] 12. UI y accesibilidad con `impeccable`
+- [x] 12. UI y accesibilidad con `impeccable`
   - [x] 12.1 Definir el Sistema_Visual
     - Ejecutar `impeccable init` (PRODUCT.md) y `shape` en modo Operate para el catálogo, la ficha y el panel
     - Crear `estilos/tokens.css` y los componentes base: `Boton`, `Campo`, `Etiqueta`, `Tarjeta`, `EstadoVacio`, `Esqueleto`, `AvisoError`, `Insignia` (Demo), `BarraNav` y `AvatarIniciales`
@@ -261,7 +261,7 @@ Reglas de ejecución:
     - Etiquetas visibles y errores por campo con `aria-describedby`
     - Comportamiento del formulario: invitadas sin la universidad anfitriona, cupo externo en 0 y deshabilitado con Solo_Propia, cupo interno calculado
     - _Requirements: 1.7, 1.8, 1.10, 6.19, 6.20, 6.21, 14.3, 14.4, 14.5, 14.6, 15.3_
-  - [ ] 12.3 Auditar y ajustar
+  - [x] 12.3 Auditar y ajustar
     - Ejecutar `impeccable audit` a 360 px, con teclado y foco visible, y revisar el contraste de los pares de tokens
     - Crear `scripts/check-bundle.ts` (≤ 200 KB gzip) y medir Lighthouse móvil en el catálogo
     - Ejecutar `impeccable polish`
