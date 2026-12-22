@@ -176,7 +176,7 @@ Reglas de ejecución:
     - **Property 17: Todo error tiene la forma de Respuesta_Error**
     - **Validates: Requirements 20.1, 20.4**
 
-- [ ] 8. Checkpoint: suite completa
+- [x] 8. Checkpoint: suite completa
   - Verificar que `npm test` pasa de principio a fin en una instalación limpia. Preguntar al usuario si hay dudas.
 
 ### Fase 5: Despliegue en AWS
