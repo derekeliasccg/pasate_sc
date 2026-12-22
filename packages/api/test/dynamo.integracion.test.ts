@@ -1,19 +1,21 @@
 // Integración del repositorio contra DynamoDB Local. Requiere `npm run local:db`.
-// Si DynamoDB Local no responde, las pruebas fallan con un mensaje que lo indica
-// (no se saltan en silencio, para que `npm test` nunca dé un verde falso).
+// Si DynamoDB Local no responde, el `globalSetup` del proyecto `api-integracion`
+// (`apoyo/dynamoLocal.global.ts`) aborta la ejecución con un mensaje que lo indica
+// (no se salta en silencio, para que `npm test` nunca dé un verde falso).
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ListTablesCommand, type DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import type { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { BatchGetCommand, GetCommand, PutCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { CuentaAutorizada, Evento } from '@pasate/core';
 import { crearClienteDocumento, crearClienteDynamo, type ConfigDynamo } from '../src/repositorio/config';
 import { MAX_INTENTOS_BATCH_GET, RepositorioDynamo } from '../src/repositorio/dynamo';
 import { clave } from '../src/repositorio/items';
 import { borrarTabla, crearTablaSiNoExiste } from '../src/repositorio/tabla';
+import { endpointDynamoPruebas } from './apoyo/dynamoLocal';
 
 const config: ConfigDynamo = {
   region: 'us-east-1',
-  endpoint: process.env.DYNAMO_ENDPOINT?.trim() || 'http://localhost:8000',
+  endpoint: endpointDynamoPruebas(),
   tabla: `PasatePrueba-${Date.now()}-${randomUUID().slice(0, 8)}`,
 };
 
@@ -58,14 +60,6 @@ async function leerReserva(eventoId: string, sub: string) {
 
 beforeAll(async () => {
   cliente = crearClienteDynamo(config, { maxAttempts: 1 });
-  try {
-    await cliente.send(new ListTablesCommand({ Limit: 1 }));
-  } catch (e) {
-    const detalle = e instanceof Error ? e.message || (e as NodeJS.ErrnoException).code || e.name : String(e);
-    throw new Error(
-      `DynamoDB Local no responde en ${config.endpoint} (${detalle}). Arráncalo con \`npm run local:db\` y vuelve a ejecutar \`npm test\`.`,
-    );
-  }
   await crearTablaSiNoExiste(cliente, config.tabla);
   doc = crearClienteDocumento(cliente);
   repo = new RepositorioDynamo(doc, config.tabla);

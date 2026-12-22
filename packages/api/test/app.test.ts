@@ -195,25 +195,42 @@ describe('Identidad_Local', () => {
 });
 
 describe('Autenticación de rutas protegidas', () => {
-  const rutas: [string, RequestInit?][] = [
-    ['/yo'],
-    ['/eventos'],
-    ['/eventos/cualquiera'],
-    ['/eventos', json(formularioEvento())],
-    ['/eventos/cualquiera/reservas', json({})],
-    ['/yo/reservas'],
-    ['/club/eventos'],
-    ['/club/eventos/cualquiera/reservas'],
-    ['/club/eventos/cualquiera/reservas/alguien/asistencia', { method: 'PUT' }],
+  /** Rutas protegidas esperadas. Una ruta nueva registrada en la app hace fallar la primera prueba hasta añadirla aquí. */
+  const PROTEGIDAS = [
+    'GET /yo',
+    'GET /yo/reservas',
+    'GET /eventos',
+    'GET /eventos/:id',
+    'POST /eventos',
+    'POST /eventos/:id/reservas',
+    'GET /club/eventos',
+    'GET /club/eventos/:id/reservas',
+    'PUT /club/eventos/:id/reservas/:reservaId/asistencia',
   ];
+  const esPublica = (ruta: string) => ruta === '/salud' || ruta.startsWith('/local/auth/');
 
-  it('R1.11 responde 401 sin token y sin datos del recurso', async () => {
-    for (const [ruta, init] of rutas) {
+  /** Rutas con handler registradas en la app (sin middleware `app.use`, que Hono guarda como `ALL`). */
+  const rutasRegistradas = () => [...new Set(app.routes.filter((r) => r.method !== 'ALL').map((r) => `${r.method} ${r.path}`))];
+
+  it('R1.11 la lista de rutas protegidas coincide con las rutas registradas en la app', () => {
+    const registradas = rutasRegistradas();
+    expect(registradas).toEqual(expect.arrayContaining(['GET /salud', 'POST /local/auth/login']));
+    expect(registradas.filter((r) => !esPublica(r.split(' ')[1]!)).sort()).toEqual([...PROTEGIDAS].sort());
+  });
+
+  it('R1.11 cada ruta protegida registrada responde 401 sin token y sin datos del recurso', async () => {
+    const protegidas = rutasRegistradas().filter((r) => !esPublica(r.split(' ')[1]!));
+    expect(protegidas.length).toBe(PROTEGIDAS.length);
+    for (const r of protegidas) {
+      const [metodo, plantilla] = r.split(' ') as [string, string];
+      const ruta = plantilla.replace(/:[A-Za-z]+/g, 'cualquiera');
+      const init: RequestInit =
+        metodo === 'GET' ? {} : { method: metodo, headers: { 'content-type': 'application/json' }, body: JSON.stringify(formularioEvento()) };
       const res = await app.request(ruta, init);
-      expect(res.status, ruta).toBe(401);
+      expect(res.status, r).toBe(401);
       const cuerpo = (await res.json()) as Record<string, unknown>;
-      expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'idSolicitud', 'mensaje']);
-      expect(cuerpo.codigo).toBe('NO_AUTENTICADO');
+      expect(Object.keys(cuerpo).sort(), r).toEqual(['codigo', 'idSolicitud', 'mensaje']);
+      expect(cuerpo.codigo, r).toBe('NO_AUTENTICADO');
     }
   });
 
@@ -789,10 +806,22 @@ describe('Respuesta_Error y logs', () => {
     const res = await a.request('/yo', conToken(await login(personas.estUg, a)));
     expect(res.status).toBe(500);
     const texto = await res.text();
-    expect(JSON.parse(texto)).toMatchObject({ codigo: 'ERROR_INTERNO' });
+    const cuerpo = JSON.parse(texto) as Record<string, unknown>;
+    expect(cuerpo).toMatchObject({ codigo: 'ERROR_INTERNO' });
+    // Sin traza ni detalles internos: solo los tres campos de la Respuesta_Error.
+    expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'idSolicitud', 'mensaje']);
     expect(texto).not.toContain('detalle interno secreto');
+    expect(texto).not.toMatch(/\bat\s|\.ts:\d+|stack/i);
     expect(lineasLog.join('\n')).not.toContain('detalle interno secreto');
-    expect(lineasLog.some((l) => l.includes('"evento":"excepcion"'))).toBe(true);
+    expect(lineasLog.join('\n')).not.toMatch(/\.ts:\d+/);
+    // R20.5: el idSolicitud de la respuesta aparece en el log de la excepción y en el de la solicitud.
+    const entradas = lineasLog.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.idSolicitud === cuerpo.idSolicitud);
+    expect(entradas).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ evento: 'excepcion', nivel: 'error' }),
+        expect.objectContaining({ evento: 'solicitud', estado: 500, codigo: 'ERROR_INTERNO' }),
+      ]),
+    );
   });
 
   it('R16.10 los logs no contienen tokens, contraseñas, correos, nombres ni el sub', async () => {

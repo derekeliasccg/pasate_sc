@@ -1,8 +1,9 @@
 // Integración del seed y el reset contra DynamoDB Local, en una tabla de nombre único.
-// Requiere `npm run local:db`; si DynamoDB Local no responde, falla con esa pista.
+// Requiere `npm run local:db`; si DynamoDB Local no responde, el `globalSetup` del proyecto
+// `scripts-integracion` aborta la ejecución con esa pista.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ListTablesCommand, type DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import type { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { GetCommand, PutCommand, ScanCommand, UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { crearClienteDocumento } from '@pasate/api/config';
 import { RepositorioDynamo } from '@pasate/api/dynamo';
@@ -51,12 +52,6 @@ async function credencial(correo: string) {
 
 beforeAll(async () => {
   cliente = crearClienteLocal(endpoint);
-  try {
-    await cliente.send(new ListTablesCommand({ Limit: 1 }));
-  } catch (e) {
-    const detalle = e instanceof Error ? e.message || e.name : String(e);
-    throw new Error(`DynamoDB Local no responde en ${endpoint} (${detalle}). Arráncalo con \`npm run local:db\`.`);
-  }
   await crearTablaSiNoExiste(cliente, tabla);
   doc = crearClienteDocumento(cliente);
 });

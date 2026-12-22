@@ -1,0 +1,30 @@
+# Pruebas de Pásate
+
+Insumo para la sección de pruebas del README (Req. 19.8).
+
+## Comandos
+
+| Comando | Qué ejecuta | Necesita |
+|---|---|---|
+| `npm test` | Todos los proyectos de Vitest | `npm run local:db` (DynamoDB Local en Docker) |
+| `npm run test:unit` | Solo `core`, `api`, `web`, `infra` y `scripts` (sin integración) | Nada más que `npm install` |
+
+Ninguna prueba usa AWS ni otra red externa (Req. 18.1). Los clientes de DynamoDB de las pruebas solo aceptan endpoints de localhost (`DYNAMO_ENDPOINT`, por defecto `http://localhost:8000`) y usan credenciales ficticias. Si DynamoDB Local no responde, el `globalSetup` de los proyectos de integración (`packages/api/test/apoyo/dynamoLocal.global.ts`) detiene `npm test` antes de cargar las pruebas con este mensaje:
+
+```
+DynamoDB Local no responde en http://localhost:8000 (connect ECONNREFUSED …). Arráncalo con `npm run local:db` y vuelve a ejecutar `npm test`.
+```
+
+Cada prueba de integración crea una tabla de nombre único y la borra al terminar. Las contraseñas de prueba se generan al vuelo; ninguna prueba lee el `.env`.
+
+## Qué cubre cada grupo
+
+| Proyecto de Vitest | Archivos | Qué cubre | Requisitos principales |
+|---|---|---|---|
+| `core` | `packages/core/src/*.test.ts` | Modulo_Reglas puro: validación de eventos, elegibilidad y precedencia de motivos, cupos por bolsa, conteos ODS 4, visibilidad del Enlace_Acceso, catálogo, destino de retorno, tiempo UTC-5 y Respuesta_Error. Incluye pruebas de propiedad (Properties 10, 11 y 15) | 6, 7.2, 7.4, 7.10, 7.13, 8, 12, 15.4, 20 |
+| `api` | `packages/api/src/**/*.test.ts`, `packages/api/test/*.test.ts` (sin `*.integracion`) | App Hono con la Identidad_Local y el repositorio en memoria: 401 en cada ruta protegida (la lista se deriva de las rutas registradas), roles y 403, campos del cliente ignorados, reservas y cada Motivo_Restriccion, reintentos de la transacción, asistencia idempotente, panel del organizador, CORS, 500 sin traza, `idSolicitud` en respuesta y logs, logs sin datos personales, guardia de la Identidad_Local. Propiedades 1, 6, 11 y 14 | 1, 3.9, 6.1, 6.2, 7, 8, 9.1, 9.5, 10, 11, 12.8, 16.10, 17.6, 18.2, 18.4–18.7, 20 |
+| `api-integracion` | `packages/api/test/*.integracion.test.ts` | `RepositorioDynamo` contra DynamoDB Local; N reservas simultáneas por K cupos de cada bolsa, el mismo estudiante en paralelo y marcas de asistencia simultáneas por HTTP | 9.1–9.5, 10, 11.5–11.8, 18.3 |
+| `web` | `packages/web/src/**/*.test.{ts,tsx}` | Interfaz según el Rol de la API, aviso de acceso no permitido, catálogo y ficha con Estado_Elegibilidad, reserva y confirmación, Mis_Reservas, panel del organizador con conteos separados, cliente HTTP y sesión local | 1.3, 1.7–1.12, 6.18, 7, 10, 11, 12, 14, 15.1 |
+| `infra` | `infra/test/*.test.ts` | Aserciones de AWS CDK (se agregan en la tarea 9.5; hoy no hay archivos) | 16, 18.9 |
+| `scripts` | `scripts/datos-demo.test.ts`, `scripts/lib/*.test.ts` | Contenido del dataset demo (universidades, clubes, tipos, cuentas, dominios demo, eventos requeridos) y argumentos de seed y reset | 4.1–4.11 |
+| `scripts-integracion` | `scripts/test/*.integracion.test.ts` | Seed y reset contra DynamoDB Local; recorrido HTTP contra el servidor local; extremo a extremo del flujo obligatorio (publicar, rechazo UG en Solo_Propia de ESPOL, reserva con UG invitada, asistencia y conteos) | 4.1, 4.4, 4.11, 18.5, 18.10 |

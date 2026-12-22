@@ -5,12 +5,13 @@
 // contraseña generada al vuelo (no se lee el `.env`) y escucha en `127.0.0.1` en un puerto libre.
 // `cerrar()` detiene el servidor y borra la tabla.
 //
-// Requiere `npm run local:db`.
+// Requiere `npm run local:db`; el `globalSetup` del proyecto `scripts-integracion` comprueba la
+// conexión antes de cargar las pruebas.
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { expect } from 'vitest';
 import { serve, type ServerType } from '@hono/node-server';
-import { ListTablesCommand, type DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import type { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { createApp } from '@pasate/api/app';
 import { crearClienteDocumento } from '@pasate/api/config';
@@ -81,12 +82,6 @@ export async function levantarServidorPrueba(prefijo: string): Promise<ServidorP
   };
 
   try {
-    try {
-      await cliente.send(new ListTablesCommand({ Limit: 1 }));
-    } catch (e) {
-      const detalle = e instanceof Error ? e.message || e.name : String(e);
-      throw new Error(`DynamoDB Local no responde en ${endpoint} (${detalle}). Arráncalo con \`npm run local:db\`.`);
-    }
     await crearTablaSiNoExiste(cliente, tabla);
     tablaCreada = true;
     const doc = crearClienteDocumento(cliente);

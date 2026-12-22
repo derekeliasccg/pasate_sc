@@ -31,7 +31,8 @@ La especificación está en `.kiro/specs/pasate-mvp/` (`requirements.md`, `desig
 | Comando | Qué hace |
 |---|---|
 | `npm install` | Instala todos los workspaces |
-| `npm test` | Ejecuta todas las pruebas (sin AWS) |
+| `npm test` | Ejecuta todas las pruebas (sin AWS); las de integración necesitan `npm run local:db` |
+| `npm run test:unit` | Ejecuta solo las pruebas sin Docker (core, api en memoria, web, infra, scripts) |
 | `npm run typecheck` | Verifica tipos en los workspaces |
 | `npm run local:db` | Arranca DynamoDB Local en `localhost:8000` (Docker) |
 | `npm run seed:local` / `npm run reset:local` | Carga o restablece los datos demo en local |

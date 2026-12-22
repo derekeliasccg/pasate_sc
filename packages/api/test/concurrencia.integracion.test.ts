@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { serve, type ServerType } from '@hono/node-server';
-import { ListTablesCommand, type DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import type { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { PutCommand, QueryCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { CuentaAutorizada, Evento, RegistroCuenta, TipoReserva, Universidad } from '@pasate/core';
 import { createApp } from '../src/app';
@@ -30,10 +30,11 @@ import { RepositorioDynamo } from '../src/repositorio/dynamo';
 import { clave, credLocalAItem, cuentaAItem } from '../src/repositorio/items';
 import { borrarTabla, crearTablaSiNoExiste } from '../src/repositorio/tabla';
 import type { EventoConCupos, ResultadoReserva } from '../src/repositorio/tipos';
+import { endpointDynamoPruebas } from './apoyo/dynamoLocal';
 
 const config: ConfigDynamo = {
   region: 'us-east-1',
-  endpoint: process.env.DYNAMO_ENDPOINT?.trim() || 'http://localhost:8000',
+  endpoint: endpointDynamoPruebas(),
   tabla: `PasateConcurrencia-${Date.now()}-${randomUUID().slice(0, 8)}`,
 };
 // Contraseña generada al vuelo: no es un secreto y no se guarda en ningún archivo.
@@ -244,14 +245,6 @@ function cerrar(s: ServerType): Promise<void> {
 
 beforeAll(async () => {
   cliente = crearClienteDynamo(config, { maxAttempts: 1 });
-  try {
-    await cliente.send(new ListTablesCommand({ Limit: 1 }));
-  } catch (e) {
-    const detalle = e instanceof Error ? e.message || (e as NodeJS.ErrnoException).code || e.name : String(e);
-    throw new Error(
-      `DynamoDB Local no responde en ${config.endpoint} (${detalle}). Arráncalo con \`npm run local:db\` y vuelve a ejecutar \`npm test\`.`,
-    );
-  }
   await crearTablaSiNoExiste(cliente, config.tabla);
   doc = crearClienteDocumento(cliente);
   repo = new RepositorioObservado(doc, config.tabla);
