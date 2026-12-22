@@ -226,11 +226,11 @@ describe('PasateStack: logs', () => {
 });
 
 describe('PasateStack: IAM por función', () => {
+  // Solo las acciones que usa la API hoy. `dynamodb:Scan` se añadirá con GET /indicadores (tarea 11.5).
   const PERMITIDAS_API = [
     'dynamodb:GetItem',
     'dynamodb:BatchGetItem',
     'dynamodb:Query',
-    'dynamodb:Scan',
     'dynamodb:PutItem',
     'dynamodb:UpdateItem',
   ];
@@ -267,6 +267,7 @@ describe('PasateStack: IAM por función', () => {
     const acciones = lista(s!.Action);
     expect([...acciones].sort()).toEqual([...PERMITIDAS_API].sort());
     expect(acciones).not.toContain('dynamodb:DeleteItem');
+    expect(acciones).not.toContain('dynamodb:Scan');
     expect(lista(s!.Resource)).toEqual([ARN_TABLA, ARN_INDICES]);
   });
 

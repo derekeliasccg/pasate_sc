@@ -265,9 +265,9 @@ export class PasateStack extends Stack {
       },
       descripcion: 'Pasate_API (Hono) detrás de API Gateway HTTP API',
     });
-    // Sin DeleteItem ni DescribeTable: la API no borra ítems (Req. 16.7). `Scan` queda para
-    // `GET /indicadores` (design.md, patrones de acceso). Las transacciones se autorizan con las
-    // acciones de cada operación (Put/Update).
+    // Solo las acciones que usa la API hoy (Req. 16.7): sin DeleteItem ni DescribeTable, porque la
+    // API no borra ítems, y sin `Scan`, que se añadirá con `GET /indicadores` (tarea 11.5). Las
+    // transacciones se autorizan con las acciones de cada operación (Put/Update).
     this.funcionApi.addToRolePolicy(
       new iam.PolicyStatement({
         sid: 'DatosPasate',
@@ -275,7 +275,6 @@ export class PasateStack extends Stack {
           'dynamodb:GetItem',
           'dynamodb:BatchGetItem',
           'dynamodb:Query',
-          'dynamodb:Scan',
           'dynamodb:PutItem',
           'dynamodb:UpdateItem',
         ],
