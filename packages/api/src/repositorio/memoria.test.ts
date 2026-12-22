@@ -92,6 +92,32 @@ describe('RepositorioMemoria', () => {
     expect(leidos.map((e) => e.id)).toEqual([tarde.id, temprano.id]);
   });
 
+  it('R11.1 R11.5 R11.6 R11.8 eventos del club, reservas del evento y marca de asistencia replican DynamoDB', async () => {
+    const repo = new RepositorioMemoria();
+    const tarde = nuevoEvento({ inicio: new Date('2026-12-28T15:00:00.000Z'), fin: new Date('2026-12-28T17:00:00.000Z'), cupoExterno: 2 });
+    const temprano = nuevoEvento({ cupoExterno: 2 });
+    const ajeno = nuevoEvento({ clubId: 'club-ug', universidadAnfitriona: 'UG' });
+    for (const e of [tarde, ajeno, temprano]) await repo.crearEvento(e);
+    expect((await repo.listarEventosDeClub('club-espol')).map((e) => e.id)).toEqual([temprano.id, tarde.id]);
+    expect(await repo.listarEventosDeClub('club-nadie')).toEqual([]);
+
+    const [a, b] = [estudiante('UG'), estudiante('UCSG')];
+    for (const est of [b, a]) expect((await repo.reservar(tarde, est, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.reservar(temprano, a, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.listarReservasDeEvento(tarde.id)).map((r) => r.sub)).toEqual([a.sub, b.sub].sort());
+
+    const marca = new Date('2026-12-28T15:30:00.000Z');
+    expect(await repo.marcarAsistencia(tarde.id, a.sub, marca)).toEqual({ estado: 'MARCADA', asistenciaEn: marca });
+    expect(await repo.marcarAsistencia(tarde.id, a.sub, new Date('2026-12-28T16:00:00.000Z'))).toEqual({ estado: 'YA_MARCADA', asistenciaEn: marca });
+    expect(await repo.obtenerReserva(tarde.id, a.sub)).toMatchObject({ asistenciaEn: marca });
+    expect(await repo.obtenerReserva(temprano.id, a.sub)).not.toHaveProperty('asistenciaEn');
+    expect(await repo.marcarAsistencia(ajeno.id, a.sub, marca)).toEqual({ estado: 'NO_EXISTE' });
+    expect(await repo.obtenerReserva(ajeno.id, a.sub)).toBeNull();
+
+    repo.cuentas.set('sub-1', { sub: 'sub-1', universidad: 'UG', rol: 'ESTUDIANTE', correo: 'uno@ug.demo.test', nombre: 'Uno', apellido: 'Demo', intereses: [], esDemo: true, creadoPorRegistro: false });
+    expect((await repo.obtenerCuentas(['sub-1', 'sub-1', 'sub-nadie'])).map((c) => c.sub)).toEqual(['sub-1']);
+  });
+
   it('R9.4 los valores devueltos son copias: modificarlos no cambia el estado guardado', async () => {
     const repo = new RepositorioMemoria();
     const e = nuevoEvento();

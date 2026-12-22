@@ -4,6 +4,7 @@ import {
   PutCommand,
   QueryCommand,
   TransactWriteCommand,
+  UpdateCommand,
   type DynamoDBDocumentClient,
 } from '@aws-sdk/lib-dynamodb';
 import {
@@ -32,7 +33,14 @@ import {
   type ItemReserva,
 } from './items';
 import { INDICE_GSI1, INDICE_GSI2 } from './tabla';
-import type { CredencialLocal, EventoConCupos, Repositorio, RepositorioCredLocal, ResultadoReserva } from './tipos';
+import type {
+  CredencialLocal,
+  EventoConCupos,
+  Repositorio,
+  RepositorioCredLocal,
+  ResultadoAsistencia,
+  ResultadoReserva,
+} from './tipos';
 
 const CAMPO_CONTADOR: Readonly<Record<TipoReserva, 'reservasInternas' | 'reservasExternas'>> = {
   INTERNA: 'reservasInternas',
@@ -172,25 +180,110 @@ export class RepositorioDynamo implements Repositorio, RepositorioCredLocal {
   }
 
   async obtenerEventos(ids: readonly string[]): Promise<EventoConCupos[]> {
-    const unicos = [...new Set(ids)];
-    const eventos: EventoConCupos[] = [];
-    for (let i = 0; i < unicos.length; i += LOTE_BATCH_GET) {
-      let pendientes: Record<string, unknown>[] = unicos.slice(i, i + LOTE_BATCH_GET).map((id) => clave.evento(id));
+    // Lectura consistente: el evento de una reserva recién creada no debe faltar en Mis reservas.
+    // GSI2 sigue siendo eventualmente consistente; la web reconsulta si falta una reserva reciente.
+    const items = await this.leerEnLotes<ItemEvento>([...new Set(ids)].map((id) => clave.evento(id)));
+    return items.map(itemAEvento);
+  }
+
+  async obtenerCuentas(subs: readonly string[]): Promise<RegistroCuenta[]> {
+    const items = await this.leerEnLotes<ItemCuenta>([...new Set(subs)].map((sub) => clave.cuenta(sub)));
+    return items.map(itemACuenta);
+  }
+
+  /**
+   * BatchGetItem consistente en lotes de 100 claves, reenviando las `UnprocessedKeys` con espera
+   * hasta MAX_INTENTOS_BATCH_GET llamadas por lote. Las claves que no existen no devuelven ítem.
+   */
+  private async leerEnLotes<T>(claves: readonly Record<string, unknown>[]): Promise<T[]> {
+    const items: T[] = [];
+    for (let i = 0; i < claves.length; i += LOTE_BATCH_GET) {
+      let pendientes: Record<string, unknown>[] = claves.slice(i, i + LOTE_BATCH_GET);
       for (let intento = 1; pendientes.length > 0; intento++) {
         if (intento > MAX_INTENTOS_BATCH_GET) {
           throw new Error(`BatchGetItem dejó ${pendientes.length} claves sin procesar tras ${MAX_INTENTOS_BATCH_GET} intentos.`);
         }
         if (intento > 1) await this.esperarReintentoLote(intento - 1);
-        // Lectura consistente: el evento de una reserva recién creada no debe faltar en Mis reservas.
-        // GSI2 sigue siendo eventualmente consistente; la web reconsulta si falta una reserva reciente.
         const r = await this.doc.send(
           new BatchGetCommand({ RequestItems: { [this.tabla]: { Keys: pendientes, ConsistentRead: true } } }),
         );
-        for (const item of r.Responses?.[this.tabla] ?? []) eventos.push(itemAEvento(item as ItemEvento));
+        items.push(...((r.Responses?.[this.tabla] ?? []) as T[]));
         pendientes = r.UnprocessedKeys?.[this.tabla]?.Keys ?? [];
       }
     }
+    return items;
+  }
+
+  async listarEventosDeClub(clubId: string): Promise<EventoConCupos[]> {
+    // GSI2 `CLUB#<clubId>` solo contiene Eventos (las Reservas usan `USER#…`), ordenados por GSI2SK
+    // `<inicioISO>#<id>`. Lectura eventual del índice: un evento recién publicado puede tardar
+    // un instante en aparecer en Mis eventos.
+    const eventos: EventoConCupos[] = [];
+    let inicio: Record<string, unknown> | undefined;
+    do {
+      const r = await this.doc.send(
+        new QueryCommand({
+          TableName: this.tabla,
+          IndexName: INDICE_GSI2,
+          KeyConditionExpression: 'GSI2PK = :pk',
+          ExpressionAttributeValues: { ':pk': `CLUB#${clubId}` },
+          ScanIndexForward: true,
+          ExclusiveStartKey: inicio,
+        }),
+      );
+      for (const item of r.Items ?? []) eventos.push(itemAEvento(item as ItemEvento));
+      inicio = r.LastEvaluatedKey;
+    } while (inicio);
     return eventos;
+  }
+
+  async listarReservasDeEvento(eventoId: string): Promise<Reserva[]> {
+    // Lectura consistente de la tabla base: los conteos reflejan la última reserva y la última marca.
+    const reservas: Reserva[] = [];
+    let inicio: Record<string, unknown> | undefined;
+    do {
+      const r = await this.doc.send(
+        new QueryCommand({
+          TableName: this.tabla,
+          KeyConditionExpression: 'PK = :pk AND begins_with(SK, :res)',
+          ExpressionAttributeValues: { ':pk': clave.evento(eventoId).PK, ':res': 'RES#' },
+          ConsistentRead: true,
+          ExclusiveStartKey: inicio,
+        }),
+      );
+      for (const item of r.Items ?? []) reservas.push(itemAReserva(item as ItemReserva));
+      inicio = r.LastEvaluatedKey;
+    } while (inicio);
+    return reservas;
+  }
+
+  async marcarAsistencia(eventoId: string, reservaId: string, ahora: Date): Promise<ResultadoAsistencia> {
+    const key = clave.reserva(eventoId, reservaId);
+    try {
+      // La condición y la escritura son atómicas: entre marcas simultáneas solo una pasa (Req. 11.7),
+      // y una Reserva inexistente nunca se crea por el `SET` (Req. 11.8).
+      await this.doc.send(
+        new UpdateCommand({
+          TableName: this.tabla,
+          Key: key,
+          UpdateExpression: 'SET asistenciaEn = :ahora',
+          ConditionExpression: 'attribute_exists(PK) AND attribute_not_exists(asistenciaEn)',
+          ExpressionAttributeValues: { ':ahora': ahora.toISOString() },
+        }),
+      );
+      return { estado: 'MARCADA', asistenciaEn: new Date(ahora.getTime()) };
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== 'ConditionalCheckFailedException') throw error;
+    }
+    // La condición falló: o no existe la Reserva, o ya tenía Asistencia (Req. 11.6).
+    const r = await this.doc.send(new GetCommand({ TableName: this.tabla, Key: key, ConsistentRead: true }));
+    if (!r.Item) return { estado: 'NO_EXISTE' };
+    const item = r.Item as ItemReserva;
+    if (item.asistenciaEn === undefined) {
+      // Solo ocurriría si la Reserva se borra y se vuelve a crear entre las dos operaciones (reset).
+      throw new Error('La marca de asistencia falló sin una asistencia registrada.');
+    }
+    return { estado: 'YA_MARCADA', asistenciaEn: new Date(item.asistenciaEn) };
   }
 
   async reservar(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): Promise<ResultadoReserva> {

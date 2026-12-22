@@ -333,6 +333,131 @@ describe('RepositorioDynamo contra DynamoDB Local', () => {
     expect(llamadas).toBe(MAX_INTENTOS_BATCH_GET);
   });
 
+  it('R11.1 listarEventosDeClub devuelve solo los eventos del club, por inicio, incluidos los terminados', async () => {
+    const clubId = `club-${randomUUID()}`;
+    const tarde = nuevoEvento({ clubId, inicio: new Date('2026-12-28T15:00:00.000Z'), fin: new Date('2026-12-28T17:00:00.000Z') });
+    const pasado = nuevoEvento({ clubId, inicio: new Date('2026-12-01T15:00:00.000Z'), fin: new Date('2026-12-01T17:00:00.000Z') });
+    const ajeno = nuevoEvento({ clubId: `club-${randomUUID()}` });
+    await Promise.all([tarde, pasado, ajeno].map((e) => repo.crearEvento(e)));
+    // Una reserva del club no debe confundirse con un evento en GSI2.
+    expect((await repo.reservar(tarde, estudiante('UG'), 'EXTERNA', AHORA)).ok).toBe(true);
+
+    const eventos = await repo.listarEventosDeClub(clubId);
+    expect(eventos.map((e) => e.id)).toEqual([pasado.id, tarde.id]);
+    expect(eventos[1]).toEqual({ ...tarde, reservasInternas: 0, reservasExternas: 1 });
+    expect(await repo.listarEventosDeClub(`club-${randomUUID()}`)).toEqual([]);
+  });
+
+  it('R11.2 listarReservasDeEvento devuelve solo las reservas del evento, sin el ítem META', async () => {
+    const e = nuevoEvento({ aforo: 5, cupoExterno: 3 });
+    const otro = nuevoEvento({ cupoExterno: 2 });
+    await Promise.all([e, otro].map((x) => repo.crearEvento(x)));
+    const [ug, ucsg, espol] = [estudiante('UG'), estudiante('UCSG'), estudiante('ESPOL')];
+    expect(await repo.listarReservasDeEvento(e.id)).toEqual([]);
+    expect((await repo.reservar(e, ug, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.reservar(e, ucsg, 'EXTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.reservar(e, espol, 'INTERNA', AHORA)).ok).toBe(true);
+    expect((await repo.reservar(otro, ug, 'EXTERNA', AHORA)).ok).toBe(true);
+
+    const reservas = await repo.listarReservasDeEvento(e.id);
+    expect(reservas.map((r) => r.sub)).toEqual([ug.sub, ucsg.sub, espol.sub].sort());
+    expect(reservas.find((r) => r.sub === espol.sub)).toEqual({
+      eventoId: e.id,
+      sub: espol.sub,
+      universidadEstudiante: 'ESPOL',
+      universidadAnfitriona: 'ESPOL',
+      tipo: 'INTERNA',
+      creadaEn: AHORA,
+      esDemo: false,
+    });
+  });
+
+  it('R11.2 obtenerCuentas lee en lotes de 100 con lectura consistente, sin repetidos y omitiendo las inexistentes', async () => {
+    const subs = Array.from({ length: 101 }, () => `sub-${randomUUID()}`);
+    await Promise.all(
+      subs.map((sub, i) =>
+        doc.send(
+          new PutCommand({
+            TableName: config.tabla,
+            Item: {
+              ...clave.cuenta(sub),
+              entidad: 'CUENTA',
+              sub,
+              correo: `est${i}@ug.demo.test`,
+              nombre: `Nombre${i}`,
+              apellido: 'Demo',
+              universidad: 'UG',
+              rol: 'ESTUDIANTE',
+              carrera: 'Carrera Demo',
+              intereses: [],
+              esDemo: true,
+              creadoPorRegistro: false,
+            },
+          }),
+        ),
+      ),
+    );
+    const lotes: { claves: number; consistente: boolean | undefined }[] = [];
+    const docContado = {
+      send: (comando: unknown) => {
+        if (comando instanceof BatchGetCommand) {
+          const pedido = comando.input.RequestItems?.[config.tabla];
+          lotes.push({ claves: pedido?.Keys?.length ?? 0, consistente: pedido?.ConsistentRead });
+        }
+        return doc.send(comando as BatchGetCommand);
+      },
+    } as unknown as DynamoDBDocumentClient;
+
+    const cuentas = await new RepositorioDynamo(docContado, config.tabla).obtenerCuentas([...subs, subs[0]!, 'sub-nadie']);
+    expect(lotes).toEqual([
+      { claves: 100, consistente: true },
+      { claves: 2, consistente: true },
+    ]);
+    expect(cuentas.map((c) => c.sub).sort()).toEqual([...subs].sort());
+    expect(cuentas.find((c) => c.sub === subs[3])).toMatchObject({ nombre: 'Nombre3', universidad: 'UG', carrera: 'Carrera Demo' });
+    expect(await repo.obtenerCuentas([])).toEqual([]);
+  });
+
+  it('R11.5 R11.6 R11.8 marcarAsistencia marca una vez, conserva la marca y no crea reservas inexistentes', async () => {
+    const e = nuevoEvento();
+    const otro = nuevoEvento();
+    await Promise.all([e, otro].map((x) => repo.crearEvento(x)));
+    const est = estudiante('UG');
+    expect((await repo.reservar(e, est, 'EXTERNA', AHORA)).ok).toBe(true);
+
+    const marca = new Date('2026-12-22T15:10:00.000Z');
+    expect(await repo.marcarAsistencia(e.id, est.sub, marca)).toEqual({ estado: 'MARCADA', asistenciaEn: marca });
+    expect(await repo.marcarAsistencia(e.id, est.sub, new Date('2026-12-22T16:00:00.000Z'))).toEqual({
+      estado: 'YA_MARCADA',
+      asistenciaEn: marca,
+    });
+    expect((await leerReserva(e.id, est.sub))?.asistenciaEn).toBe(marca.toISOString());
+
+    // R11.8: la reserva existe en `e`, no en `otro`; y un id inexistente tampoco crea ítems.
+    expect(await repo.marcarAsistencia(otro.id, est.sub, marca)).toEqual({ estado: 'NO_EXISTE' });
+    expect(await repo.marcarAsistencia(e.id, 'sub-nadie', marca)).toEqual({ estado: 'NO_EXISTE' });
+    expect(await leerReserva(otro.id, est.sub)).toBeUndefined();
+    expect(await leerReserva(e.id, 'sub-nadie')).toBeUndefined();
+  });
+
+  it('R11.7 diez marcas simultáneas sobre la misma reserva registran una sola Asistencia', async () => {
+    const e = nuevoEvento();
+    await repo.crearEvento(e);
+    const est = estudiante('UCSG');
+    expect((await repo.reservar(e, est, 'EXTERNA', AHORA)).ok).toBe(true);
+
+    const momentos = Array.from({ length: 10 }, (_, i) => new Date(Date.UTC(2026, 11, 22, 15, i)));
+    const resultados = await Promise.all(momentos.map((m) => repo.marcarAsistencia(e.id, est.sub, m)));
+    const marcadas = resultados.filter((r) => r.estado === 'MARCADA');
+    expect(marcadas).toHaveLength(1);
+    expect(resultados.filter((r) => r.estado === 'YA_MARCADA')).toHaveLength(9);
+    const ganadora = (marcadas[0] as { asistenciaEn: Date }).asistenciaEn;
+    // Todas informan la misma marca, que es la guardada.
+    for (const r of resultados) expect(r).toMatchObject({ asistenciaEn: ganadora });
+    expect((await leerReserva(e.id, est.sub))?.asistenciaEn).toBe(ganadora.toISOString());
+    expect(await repo.listarReservasDeEvento(e.id)).toEqual([expect.objectContaining({ sub: est.sub, asistenciaEn: ganadora })]);
+  });
+
   it('R9.1 reservar en un evento inexistente da CONDICION_EVENTO sin crear la reserva', async () => {
     const e = nuevoEvento();
     const est = estudiante('UG');

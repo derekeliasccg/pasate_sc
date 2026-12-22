@@ -122,6 +122,31 @@ export function miReservaJson(r: Reserva, e: EventoConCupos, club: Club | null) 
   };
 }
 
+/**
+ * Datos básicos de un evento del club para el Panel_Organizador (Mis eventos y reservas del
+ * evento): identificación, horario, aforo, bolsas y cupos libres de cada una.
+ */
+export function eventoClubJson(e: EventoConCupos) {
+  const interno = cupoInterno(e);
+  return {
+    id: e.id,
+    titulo: e.titulo,
+    inicio: e.inicio.toISOString(),
+    fin: e.fin.toISOString(),
+    modalidad: e.modalidad,
+    politica: e.politica,
+    universidadAnfitriona: e.universidadAnfitriona,
+    aforo: e.aforo,
+    cupoExterno: e.cupoExterno,
+    cupoInterno: interno,
+    disponibles: {
+      internos: Math.max(0, interno - e.reservasInternas),
+      externos: Math.max(0, e.cupoExterno - e.reservasExternas),
+    },
+    esDemo: e.esDemo,
+  };
+}
+
 /** Datos de la propia Cuenta para `GET /yo`. Solo se entregan a su titular. */
 export function cuentaJson(r: RegistroCuenta) {
   return {

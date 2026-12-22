@@ -21,6 +21,17 @@ export type ResultadoReserva =
 
 export type EventoConCupos = Evento & EstadoCupos;
 
+/**
+ * Resultado de marcar la Asistencia de una Reserva (Req. 11.5–11.8).
+ * - `MARCADA`: la Reserva no tenía Asistencia; `asistenciaEn` es el momento de la marca.
+ * - `YA_MARCADA`: la Reserva ya tenía Asistencia; `asistenciaEn` es la marca existente, sin cambios.
+ * - `NO_EXISTE`: no hay Reserva con ese id en ese evento (incluye una Reserva de otro evento).
+ */
+export type ResultadoAsistencia =
+  | { estado: 'MARCADA'; asistenciaEn: Date }
+  | { estado: 'YA_MARCADA'; asistenciaEn: Date }
+  | { estado: 'NO_EXISTE' };
+
 /** Acceso a datos de Pásate. Las implementaciones (DynamoDB, memoria) comparten esta interfaz. */
 export interface Repositorio {
   obtenerCuenta(sub: string): Promise<RegistroCuenta | null>;
@@ -45,6 +56,27 @@ export interface Repositorio {
   obtenerEventos(ids: readonly string[]): Promise<EventoConCupos[]>;
   /** Crea la Reserva y descuenta un cupo de su bolsa en una sola transacción condicional (Req. 9.1). */
   reservar(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): Promise<ResultadoReserva>;
+  /**
+   * Eventos del club, ordenados por inicio ascendente, incluidos los que ya terminaron (Query GSI2
+   * `CLUB#<clubId>`, paginada; Req. 11.1).
+   */
+  listarEventosDeClub(clubId: string): Promise<EventoConCupos[]>;
+  /**
+   * Reservas del evento (Query `PK = EVENT#id AND begins_with(SK, 'RES#')`, paginada, lectura
+   * consistente). Orden por `sub`, el de la clave de ordenación.
+   */
+  listarReservasDeEvento(eventoId: string): Promise<Reserva[]>;
+  /**
+   * Registros_Cuenta con los `sub` indicados (BatchGetItem en lotes de 100, lectura consistente).
+   * Los repetidos se leen una vez y los que no existen se omiten. El orden no está garantizado.
+   */
+  obtenerCuentas(subs: readonly string[]): Promise<RegistroCuenta[]>;
+  /**
+   * Marca la Asistencia de la Reserva `reservaId` (el `sub` del estudiante) del evento, solo si existe
+   * y aún no tiene Asistencia: la comprobación y la escritura son una sola operación condicional, así
+   * que entre marcas simultáneas solo una resulta `MARCADA` (Req. 11.5–11.7).
+   */
+  marcarAsistencia(eventoId: string, reservaId: string, ahora: Date): Promise<ResultadoAsistencia>;
 }
 
 /** Credencial de la Identidad_Local: `sub` y hash `scrypt`, nunca la contraseña. */

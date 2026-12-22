@@ -202,6 +202,9 @@ describe('Autenticación de rutas protegidas', () => {
     ['/eventos', json(formularioEvento())],
     ['/eventos/cualquiera/reservas', json({})],
     ['/yo/reservas'],
+    ['/club/eventos'],
+    ['/club/eventos/cualquiera/reservas'],
+    ['/club/eventos/cualquiera/reservas/alguien/asistencia', { method: 'PUT' }],
   ];
 
   it('R1.11 responde 401 sin token y sin datos del recurso', async () => {
@@ -1106,5 +1109,287 @@ describe('Mis reservas', () => {
     const cuerpo = (await res.json()) as Record<string, unknown>;
     expect(cuerpo.codigo).toBe('PROHIBIDO');
     expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'idSolicitud', 'mensaje']);
+  });
+});
+
+describe('Rutas del organizador', () => {
+  interface Conteos {
+    ofrecidos: number;
+    reservasExternas: number;
+    asistenciasExternas: number;
+    porUniversidad: Record<'ESPOL' | 'UG' | 'UCSG', { reservas: number; asistencias: number }>;
+    internas: { reservas: number; asistencias: number };
+  }
+  interface EventoClub {
+    id: string;
+    conteos: Conteos;
+    [clave: string]: unknown;
+  }
+  interface ReservaClub {
+    reservaId: string;
+    estudiante: Record<string, unknown> | null;
+    tipo: string;
+    creadaEn: string;
+    asistencia: string | null;
+  }
+
+  const MINUTO = 60_000;
+  const put = (token: string): RequestInit => conToken(token, { method: 'PUT' });
+  const rutaAsistencia = (eventoId: string, reservaId: string) => `/club/eventos/${eventoId}/reservas/${reservaId}/asistencia`;
+
+  async function misEventos(token: string, ruta = '/club/eventos', init: RequestInit = {}) {
+    const res = await app.request(ruta, conToken(token, init));
+    expect(res.status).toBe(200);
+    return (await res.json()) as { proximos: EventoClub[]; pasados: EventoClub[]; resumen: Conteos };
+  }
+
+  async function reservasDe(token: string, eventoId: string) {
+    const res = await app.request(`/club/eventos/${eventoId}/reservas`, conToken(token));
+    return { estado: res.status, texto: await res.text() };
+  }
+
+  async function marcar(token: string, eventoId: string, reservaId: string) {
+    const res = await app.request(rutaAsistencia(eventoId, reservaId), put(token));
+    return { estado: res.status, cuerpo: (await res.json()) as Record<string, unknown> };
+  }
+
+  /** Reserva guardada directamente (p. ej. en un evento ya terminado, que la API no admite). */
+  function reservaDirecta(e: Evento, p: Persona, asistenciaEn?: Date): void {
+    repo.reservas.set(claveReservaMemoria(e.id, p.cuenta.sub), {
+      eventoId: e.id,
+      sub: p.cuenta.sub,
+      universidadEstudiante: p.cuenta.universidad,
+      universidadAnfitriona: e.universidadAnfitriona,
+      tipo: p.cuenta.universidad === e.universidadAnfitriona ? 'INTERNA' : 'EXTERNA',
+      creadaEn: new Date(INICIO.getTime() - 10 * 24 * 3_600_000),
+      ...(asistenciaEn ? { asistenciaEn } : {}),
+      esDemo: true,
+    });
+  }
+
+  const proximoA = () => evento({ titulo: 'Próximo A', inicio: new Date('2026-12-23T15:00:00.000Z'), fin: new Date('2026-12-23T17:00:00.000Z'), cupoExterno: 2 });
+  const proximoB = () => evento({ titulo: 'Próximo B', inicio: new Date('2026-12-24T15:00:00.000Z'), fin: new Date('2026-12-24T17:00:00.000Z'), cupoExterno: 1 });
+  const pasado = () => evento({ titulo: 'Pasado', inicio: new Date('2026-12-10T15:00:00.000Z'), fin: new Date('2026-12-10T17:00:00.000Z'), cupoExterno: 3 });
+
+  it('R11.1 lista solo los eventos del club de la sesión, incluidos los terminados, en próximos y pasados', async () => {
+    const [a, b, p] = [proximoA(), proximoB(), pasado()];
+    const enCurso = evento({ inicio: new Date(INICIO.getTime() - 30 * MINUTO), fin: new Date(INICIO.getTime() + 30 * MINUTO) });
+    const justoTermina = evento({ inicio: new Date(INICIO.getTime() - 60 * MINUTO), fin: new Date(INICIO) });
+    const ajeno = evento({ clubId: clubUg.id, universidadAnfitriona: 'UG' });
+    for (const e of [b, ajeno, p, a, enCurso, justoTermina]) await repo.crearEvento(e);
+    const token = await login(personas.orgEspol);
+
+    const lista = await misEventos(token);
+    expect(lista.proximos.map((e) => e.id)).toEqual([enCurso.id, a.id, b.id]);
+    expect(lista.pasados.map((e) => e.id)).toEqual([justoTermina.id, p.id]);
+    expect(lista.proximos[1]).toEqual({
+      id: a.id,
+      titulo: 'Próximo A',
+      inicio: '2026-12-23T15:00:00.000Z',
+      fin: '2026-12-23T17:00:00.000Z',
+      modalidad: 'PRESENCIAL',
+      politica: 'PUBLICO_GENERAL',
+      universidadAnfitriona: 'ESPOL',
+      aforo: 4,
+      cupoExterno: 2,
+      cupoInterno: 2,
+      disponibles: { internos: 2, externos: 2 },
+      esDemo: true,
+      conteos: {
+        ofrecidos: 2,
+        reservasExternas: 0,
+        asistenciasExternas: 0,
+        porUniversidad: { ESPOL: { reservas: 0, asistencias: 0 }, UG: { reservas: 0, asistencias: 0 }, UCSG: { reservas: 0, asistencias: 0 } },
+        internas: { reservas: 0, asistencias: 0 },
+      },
+    });
+
+    // R1.6: el club enviado en la consulta o las cabeceras no cambia la lista.
+    const inyectada = await misEventos(token, `/club/eventos?clubId=${clubUg.id}`, { headers: { 'x-club-id': clubUg.id } });
+    expect(inyectada).toEqual(lista);
+    // El organizador de UG solo ve su evento.
+    const ug = await misEventos(await login(personas.orgUg));
+    expect([...ug.proximos, ...ug.pasados].map((e) => e.id)).toEqual([ajeno.id]);
+  });
+
+  it('R12.8 el resumen del club es la suma campo a campo de los conteos de todos sus eventos', async () => {
+    const [a, b, p] = [proximoA(), proximoB(), pasado()];
+    const ajeno = evento({ clubId: clubUg.id, universidadAnfitriona: 'UG', cupoExterno: 2 });
+    for (const e of [a, b, p, ajeno]) await repo.crearEvento(e);
+    const [tokUg, tokUcsg, tokEspol] = await Promise.all([login(personas.estUg), login(personas.estUcsg), login(personas.estEspol)]);
+    for (const [token, id] of [
+      [tokUg, a.id],
+      [tokEspol, a.id],
+      [tokUcsg, b.id],
+      [tokEspol, ajeno.id],
+    ] as const) {
+      expect((await reservarComo(token, id)).estado).toBe(201);
+    }
+    reservaDirecta(p, personas.estUcsg, new Date('2026-12-10T16:00:00.000Z'));
+    reservaDirecta(p, personas.estEspol, new Date('2026-12-10T16:00:00.000Z'));
+    const token = await login(personas.orgEspol);
+    expect((await marcar(token, a.id, personas.estUg.cuenta.sub)).estado).toBe(200);
+
+    const { proximos, pasados, resumen } = await misEventos(token);
+    const todos = [...proximos, ...pasados];
+    expect(todos.map((e) => e.id).sort()).toEqual([a.id, b.id, p.id].sort());
+    const suma = (f: (c: Conteos) => number) => todos.reduce((t, e) => t + f(e.conteos), 0);
+    expect(resumen).toEqual({
+      ofrecidos: suma((c) => c.ofrecidos),
+      reservasExternas: suma((c) => c.reservasExternas),
+      asistenciasExternas: suma((c) => c.asistenciasExternas),
+      porUniversidad: Object.fromEntries(
+        (['ESPOL', 'UG', 'UCSG'] as const).map((u) => [
+          u,
+          { reservas: suma((c) => c.porUniversidad[u].reservas), asistencias: suma((c) => c.porUniversidad[u].asistencias) },
+        ]),
+      ),
+      internas: { reservas: suma((c) => c.internas.reservas), asistencias: suma((c) => c.internas.asistencias) },
+    });
+    // Valores literales: 2 + 1 + 3 ofrecidos; la reserva interna en el evento de UG no cuenta.
+    expect(resumen).toEqual({
+      ofrecidos: 6,
+      reservasExternas: 3,
+      asistenciasExternas: 2,
+      porUniversidad: { ESPOL: { reservas: 0, asistencias: 0 }, UG: { reservas: 1, asistencias: 1 }, UCSG: { reservas: 2, asistencias: 1 } },
+      internas: { reservas: 2, asistencias: 1 },
+    });
+  });
+
+  it('R11.4 un estudiante recibe 403 PROHIBIDO en las tres rutas, aunque se declare organizador, sin cambios', async () => {
+    const e = proximoA();
+    await repo.crearEvento(e);
+    expect((await reservarComo(await login(personas.estUg), e.id)).estado).toBe(201);
+    const token = await login(personas.estEspol);
+    const cabeceras = { 'x-rol': 'ORGANIZADOR', 'x-club-id': clubEspol.id };
+    const intentos: [string, RequestInit][] = [
+      ['/club/eventos?rol=ORGANIZADOR', { headers: cabeceras }],
+      [`/club/eventos/${e.id}/reservas?rol=ORGANIZADOR`, { headers: cabeceras }],
+      [`${rutaAsistencia(e.id, personas.estUg.cuenta.sub)}?rol=ORGANIZADOR`, { method: 'PUT', headers: cabeceras }],
+      // Un estudiante no puede marcar su propia asistencia.
+      [rutaAsistencia(e.id, personas.estEspol.cuenta.sub), { method: 'PUT' }],
+    ];
+    for (const [ruta, init] of intentos) {
+      const res = await app.request(ruta, conToken(token, init));
+      expect(res.status, ruta).toBe(403);
+      const cuerpo = (await res.json()) as Record<string, unknown>;
+      expect(cuerpo.codigo, ruta).toBe('PROHIBIDO');
+      expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'idSolicitud', 'mensaje']);
+    }
+    expect(repo.reservas.get(claveReservaMemoria(e.id, personas.estUg.cuenta.sub))).not.toHaveProperty('asistenciaEn');
+  });
+
+  it('R11.3 R18.7 un organizador de otro club recibe 403 en reservas y asistencia, sin datos ni cambios', async () => {
+    const e = proximoA();
+    await repo.crearEvento(e);
+    expect((await reservarComo(await login(personas.estUg), e.id)).estado).toBe(201);
+    const antes = structuredClone([...repo.reservas.entries()]);
+    const token = await login(personas.orgUg);
+
+    const lista = await reservasDe(token, e.id);
+    expect(lista.estado).toBe(403);
+    const cuerpo = JSON.parse(lista.texto) as Record<string, unknown>;
+    expect(cuerpo.codigo).toBe('PROHIBIDO');
+    expect(Object.keys(cuerpo).sort()).toEqual(['codigo', 'idSolicitud', 'mensaje']);
+    expect(lista.texto).not.toContain(personas.estUg.cuenta.nombre);
+
+    const marca = await marcar(token, e.id, personas.estUg.cuenta.sub);
+    expect(marca.estado).toBe(403);
+    expect(marca.cuerpo.codigo).toBe('PROHIBIDO');
+    expect([...repo.reservas.entries()]).toEqual(antes);
+  });
+
+  it('R11.3 R11.8 un evento inexistente responde 404 NO_ENCONTRADO en reservas y asistencia', async () => {
+    const token = await login(personas.orgEspol);
+    const lista = await reservasDe(token, 'no-existe');
+    expect(lista.estado).toBe(404);
+    expect((JSON.parse(lista.texto) as { codigo: string }).codigo).toBe('NO_ENCONTRADO');
+    expect((await marcar(token, 'no-existe', personas.estUg.cuenta.sub)).estado).toBe(404);
+    expect(repo.reservas.size).toBe(0);
+  });
+
+  it('R3.9 R11.2 la lista de reservas trae solo nombre, apellido, universidad y carrera, sin correos, ordenada por creación', async () => {
+    const e = proximoA();
+    await repo.crearEvento(e);
+    const orden = [personas.estUcsg, personas.estEspol, personas.estUg];
+    for (const [i, p] of orden.entries()) {
+      ahora = new Date(INICIO.getTime() + i * MINUTO);
+      expect((await reservarComo(await login(p), e.id)).estado).toBe(201);
+    }
+    // Una reserva de otro evento no aparece.
+    const otro = proximoB();
+    await repo.crearEvento(otro);
+    expect((await reservarComo(await login(personas.estUg), otro.id)).estado).toBe(201);
+
+    const { estado, texto } = await reservasDe(await login(personas.orgEspol), e.id);
+    expect(estado).toBe(200);
+    const cuerpo = JSON.parse(texto) as { evento: Record<string, unknown>; conteos: Conteos; reservas: ReservaClub[] };
+    expect(cuerpo.evento).toMatchObject({ id: e.id, titulo: e.titulo, cupoExterno: 2, cupoInterno: 2, disponibles: { internos: 1, externos: 0 } });
+    expect(cuerpo.reservas.map((r) => r.reservaId)).toEqual(orden.map((p) => p.cuenta.sub));
+    expect(cuerpo.reservas[0]).toEqual({
+      reservaId: personas.estUcsg.cuenta.sub,
+      estudiante: { nombre: 'Casimira', apellido: 'Visitante', universidad: 'UCSG', carrera: 'Ingeniería de Prueba' },
+      tipo: 'EXTERNA',
+      creadaEn: INICIO.toISOString(),
+      asistencia: null,
+    });
+    for (const r of cuerpo.reservas) expect(Object.keys(r.estudiante ?? {}).sort()).toEqual(['apellido', 'carrera', 'nombre', 'universidad']);
+    expect(cuerpo.reservas.map((r) => r.tipo)).toEqual(['EXTERNA', 'INTERNA', 'EXTERNA']);
+    for (const p of orden) expect(texto).not.toContain(p.cuenta.correo);
+    expect(texto).not.toContain('@');
+    expect(cuerpo.conteos).toMatchObject({ ofrecidos: 2, reservasExternas: 2, asistenciasExternas: 0, internas: { reservas: 1, asistencias: 0 } });
+  });
+
+  it('R11.5 la marca registra la Asistencia con la fecha y hora del reloj y actualiza los conteos', async () => {
+    const e = proximoA();
+    await repo.crearEvento(e);
+    expect((await reservarComo(await login(personas.estUg), e.id)).estado).toBe(201);
+    const token = await login(personas.orgEspol);
+    ahora = new Date(INICIO.getTime() + 7 * MINUTO);
+
+    const marca = await marcar(token, e.id, personas.estUg.cuenta.sub);
+    expect(marca).toEqual({ estado: 200, cuerpo: { cambiado: true, asistencia: ahora.toISOString() } });
+    expect(repo.reservas.get(claveReservaMemoria(e.id, personas.estUg.cuenta.sub))?.asistenciaEn).toEqual(ahora);
+
+    const { texto } = await reservasDe(token, e.id);
+    const cuerpo = JSON.parse(texto) as { conteos: Conteos; reservas: ReservaClub[] };
+    expect(cuerpo.reservas[0]?.asistencia).toBe(ahora.toISOString());
+    expect(cuerpo.conteos).toMatchObject({ reservasExternas: 1, asistenciasExternas: 1, porUniversidad: { UG: { reservas: 1, asistencias: 1 } } });
+  });
+
+  it('R11.6 R18.5 una segunda marca responde 200 cambiado: false con la misma fecha y los mismos conteos', async () => {
+    const e = proximoA();
+    await repo.crearEvento(e);
+    expect((await reservarComo(await login(personas.estUg), e.id)).estado).toBe(201);
+    const token = await login(personas.orgEspol);
+    const primera = await marcar(token, e.id, personas.estUg.cuenta.sub);
+    expect(primera.cuerpo).toEqual({ cambiado: true, asistencia: INICIO.toISOString() });
+    const antes = await reservasDe(token, e.id);
+    const eventosAntes = await misEventos(token);
+
+    ahora = new Date(INICIO.getTime() + 5 * MINUTO);
+    const segunda = await marcar(token, e.id, personas.estUg.cuenta.sub);
+    expect(segunda).toEqual({ estado: 200, cuerpo: { cambiado: false, asistencia: INICIO.toISOString() } });
+    expect(repo.reservas.get(claveReservaMemoria(e.id, personas.estUg.cuenta.sub))?.asistenciaEn).toEqual(INICIO);
+    expect(await reservasDe(token, e.id)).toEqual(antes);
+    expect(await misEventos(token)).toEqual(eventosAntes);
+  });
+
+  it('R11.8 una reserva de otro evento o inexistente responde 404 NO_ENCONTRADO sin crear ni modificar datos', async () => {
+    const a = proximoA();
+    const b = proximoB();
+    await repo.crearEvento(a);
+    await repo.crearEvento(b);
+    expect((await reservarComo(await login(personas.estUg), b.id)).estado).toBe(201);
+    const antes = structuredClone([...repo.reservas.entries()]);
+    const token = await login(personas.orgEspol);
+
+    for (const reservaId of [personas.estUg.cuenta.sub, 'no-existe']) {
+      const r = await marcar(token, a.id, reservaId);
+      expect(r.estado, reservaId).toBe(404);
+      expect(r.cuerpo.codigo).toBe('NO_ENCONTRADO');
+    }
+    expect([...repo.reservas.entries()]).toEqual(antes);
+    expect(repo.reservas.has(claveReservaMemoria(a.id, personas.estUg.cuenta.sub))).toBe(false);
   });
 });

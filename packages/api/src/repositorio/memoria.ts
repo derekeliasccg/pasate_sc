@@ -16,6 +16,7 @@ import type {
   EventoConCupos,
   Repositorio,
   RepositorioCredLocal,
+  ResultadoAsistencia,
   ResultadoReserva,
 } from './tipos';
 
@@ -111,6 +112,41 @@ export class RepositorioMemoria implements Repositorio, RepositorioCredLocal {
       const e = this.eventos.get(id);
       return e ? [copia(e)] : [];
     });
+  }
+
+  async obtenerCuentas(subs: readonly string[]): Promise<RegistroCuenta[]> {
+    return [...new Set(subs)].flatMap((sub) => {
+      const cuenta = this.cuentas.get(sub);
+      return cuenta ? [copia(cuenta)] : [];
+    });
+  }
+
+  async listarEventosDeClub(clubId: string): Promise<EventoConCupos[]> {
+    // Mismo orden que GSI2SK `<inicioISO>#<id>`.
+    return [...this.eventos.values()]
+      .filter((e) => e.clubId === clubId)
+      .sort((a, b) => a.inicio.getTime() - b.inicio.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map(copia);
+  }
+
+  async listarReservasDeEvento(eventoId: string): Promise<Reserva[]> {
+    // Mismo orden que la clave de ordenación `RES#<sub>`.
+    return [...this.reservas.values()]
+      .filter((r) => r.eventoId === eventoId)
+      .sort((a, b) => (a.sub < b.sub ? -1 : a.sub > b.sub ? 1 : 0))
+      .map(copia);
+  }
+
+  /**
+   * Síncrona e indivisible, como el `UpdateItem` condicionado de DynamoDB: comprueba y escribe sin
+   * `await` intermedios, así que entre marcas simultáneas solo una resulta `MARCADA` (Req. 11.7).
+   */
+  async marcarAsistencia(eventoId: string, reservaId: string, ahora: Date): Promise<ResultadoAsistencia> {
+    const reserva = this.reservas.get(claveReservaMemoria(eventoId, reservaId));
+    if (!reserva || reserva.eventoId !== eventoId) return { estado: 'NO_EXISTE' };
+    if (reserva.asistenciaEn !== undefined) return { estado: 'YA_MARCADA', asistenciaEn: new Date(reserva.asistenciaEn.getTime()) };
+    reserva.asistenciaEn = new Date(ahora.getTime());
+    return { estado: 'MARCADA', asistenciaEn: new Date(ahora.getTime()) };
   }
 
   async reservar(e: Evento, c: CuentaAutorizada, tipo: TipoReserva, ahora: Date): Promise<ResultadoReserva> {
