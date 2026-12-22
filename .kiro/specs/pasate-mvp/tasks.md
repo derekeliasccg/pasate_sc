@@ -268,7 +268,7 @@ Reglas de ejecución:
     - _Requirements: 15.1, 15.4, 15.5, 15.6, 21.2, 21.3_
 
 - [ ] 13. README y entrega
-  - [ ] 13.1 Escribir el README
+  - [x] 13.1 Escribir el README
     - Comandos de instalación, arranque local y reset; cuentas demo con universidad, rol y club; cómo obtener la contraseña local; cómo registrarse con dominios demo
     - Diagrama de arquitectura AWS y equivalencia local; despliegue, Prueba_Humo, eliminación, costo esperado y aviso de aprobación
     - Guion de demo de 5 minutos o menos con ambas interfaces; límites del MVP y lista de funciones para enero
