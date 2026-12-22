@@ -139,7 +139,7 @@ flowchart LR
 
 > **El despliegue cambia recursos de tu cuenta de AWS y requiere aprobación explícita del responsable del proyecto.** Usa tus propias credenciales (`aws login` o SSO); nunca van en el repositorio. Antes de cada despliegue revisa el costo esperado.
 
-**Costo esperado:** menos de 1 USD al mes con el volumen de la demo (Lambda, API Gateway, DynamoDB on-demand, Cognito y Amplify en sus capas de uso bajo). AWS Budgets avisa por correo al 80 % de un monto mensual de 5 USD, configurable. El registro del primer despliegue está en [`docs/despliegue.md`](docs/despliegue.md).
+**Costo esperado:** menos de 1 USD al mes con el volumen de la demo (Lambda, API Gateway, DynamoDB on-demand, Cognito y Amplify en sus capas de uso bajo). AWS Budgets avisa por correo al 80 % de un monto mensual de 5 USD, configurable. El registro de los despliegues está en [`docs/despliegue.md`](docs/despliegue.md).
 
 Requisitos: AWS CLI, cuenta con `cdk bootstrap` hecho una vez en `us-east-1` y un `.env` con `PASATE_DEMO_PASSWORD` y `PASATE_ALERT_EMAIL`.
 

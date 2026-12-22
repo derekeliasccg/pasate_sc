@@ -18,7 +18,7 @@ Documento para retomar el trabajo en otra sesión. No contiene secretos ni datos
 
 ## Pendiente, en este orden (una tarea a la vez, sin paralelo)
 
-1. **13.2** Volver a desplegar: la web (`npm run deploy:web`) y la API (`npm run deploy`, por `PUT /yo/perfil`). Ambos pasos necesitan aprobación explícita. Después, medir Lighthouse móvil sobre el catálogo desplegado (Req. 21.2).
+1. **13.2** Hecho: la API (`npm run deploy`) y la web (`npm run deploy:web`) se volvieron a desplegar, la prueba de humo dio p95 de 222 ms y Lighthouse móvil en AWS dio rendimiento 100 (Req. 21.2). Detalle en [`despliegue.md`](despliegue.md).
 2. **14** Checkpoint final.
 
 ## Pendientes fuera del plan
