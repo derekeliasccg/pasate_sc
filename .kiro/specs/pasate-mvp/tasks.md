@@ -148,7 +148,7 @@ Reglas de ejecución:
     - `/org/eventos/:id`: tabla de reservas sin correos con botón para marcar asistencia; tres valores rotulados (ofrecidos, reservas y asistencias externas), desglose por universidad y bloque interno separado; refresco de conteos tras cada marca
     - _Requirements: 11.1, 11.2, 12.1, 12.2, 12.3, 12.8, 12.9_
 
-- [ ] 6. Checkpoint: asistencia y conteos
+- [x] 6. Checkpoint: asistencia y conteos
   - Verificar que pasan todas las pruebas. Recorrer manualmente: marcar dos veces la misma reserva y confirmar que los conteos no cambian. Preguntar al usuario si hay dudas.
 
 ### Fase 4: Pruebas

@@ -349,6 +349,18 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797900201966
       }
+    ],
+    "6. Checkpoint: asistencia y conteos": [
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797901963951
+      },
+      {
+        "executionId": "bc43955e-188c-4298-882f-d7d29c85f792",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797902962313
+      }
     ]
   }
 }
