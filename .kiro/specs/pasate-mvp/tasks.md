@@ -279,7 +279,7 @@ Reglas de ejecución:
     - Ejecutar `deploy:web`, restablecer los datos demo y ejecutar `smoke`
     - _Requirements: 21.4, 21.6_
 
-- [ ] 14. Checkpoint final
+- [x] 14. Checkpoint final
   - Verificar que pasan `npm test` y la Prueba_Humo, que el README está completo y que el guion de demo funciona en AWS y en local. Preguntar al usuario si hay dudas.
 
 ## Task Dependency Graph
