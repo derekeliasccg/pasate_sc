@@ -255,7 +255,7 @@ Reglas de ejecución:
     - Crear `estilos/tokens.css` y los componentes base: `Boton`, `Campo`, `Etiqueta`, `Tarjeta`, `EstadoVacio`, `Esqueleto`, `AvisoError`, `Insignia` (Demo), `BarraNav` y `AvatarIniciales`
     - Asignar a cada universidad un color de plataforma acompañado del nombre en texto
     - _Requirements: 4.5, 5.10, 14.1, 14.2, 15.2, 15.5_
-  - [ ] 12.2 Aplicar el Sistema_Visual a todas las pantallas
+  - [x] 12.2 Aplicar el Sistema_Visual a todas las pantallas
     - Barra inferior por rol (5 pestañas para estudiante; 4 con "Más" para organizador); aviso de acceso no permitido en rutas de organizador
     - Esqueletos de carga, estados vacíos y errores con "Reintentar"; confirmaciones en la misma pantalla
     - Etiquetas visibles y errores por campo con `aria-describedby`
