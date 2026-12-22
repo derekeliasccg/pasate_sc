@@ -15,14 +15,18 @@ export const DOMINIOS_PERMITIDOS: Readonly<Record<string, Universidad>> = Object
 export const TOPE_REGISTROS_POR_DEFECTO = 300;
 
 /** Lista legible de dominios, p. ej. `@espol.demo.test, @ug.demo.test o @ucsg.demo.test`. */
-function listaDominios(): string {
+export function listaDominiosPermitidos(): string {
   const dominios = Object.keys(DOMINIOS_PERMITIDOS).map((d) => `@${d}`);
   if (dominios.length <= 1) return dominios.join('');
   return `${dominios.slice(0, -1).join(', ')} o ${dominios[dominios.length - 1]}`;
 }
 
-export const MENSAJE_DOMINIO_NO_PERMITIDO = `Usa un correo ${listaDominios()}.`;
+export const MENSAJE_DOMINIO_NO_PERMITIDO = `Usa un correo ${listaDominiosPermitidos()}.`;
 export const MENSAJE_TOPE_REGISTROS = 'El cupo de cuentas de la demo está agotado.';
+
+/** Rechazo de un registro cuyo correo ya pertenece a una Cuenta (Req. 2.6). */
+export const CODIGO_CORREO_EXISTENTE = 'CORREO_EXISTENTE';
+export const MENSAJE_CORREO_EXISTENTE = 'Este correo ya tiene una cuenta.';
 
 /** Normaliza un correo para compararlo y guardarlo: sin espacios en los extremos y en minúsculas. */
 export function normalizarCorreo(correo: string): string {

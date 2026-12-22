@@ -1,4 +1,4 @@
-// Guardas de ruta. Sin Sesion solo es accesible /ingresar (Req. 7.1); la ruta pedida viaja en
+// Guardas de ruta. Sin Sesion solo son accesibles /ingresar y /registro (Req. 7.1); la ruta pedida viaja en
 // `/ingresar?destino=` para volver a ella tras el inicio de sesión (Req. 7.12).
 import type { ReactNode } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
@@ -48,6 +48,24 @@ export function RutaProtegida() {
   return <Marco />;
 }
 
+/**
+ * Aviso tras un registro con Cognito cuyo `PUT /yo/perfil` falló: la Cuenta existe y la Sesion
+ * está activa, así que no se bloquea el ingreso; carrera y semestre se completan en Mi perfil.
+ */
+function AvisoPerfilPendiente() {
+  const { perfilPendiente, descartarPerfilPendiente } = useSesion();
+  if (!perfilPendiente) return null;
+  return (
+    <div className="aviso" role="status">
+      <p>Tu cuenta quedó creada, pero no pudimos guardar tu carrera y semestre. Puedes completarlos más tarde en Mi perfil.</p>
+      <Link to="/perfil">Ir a Mi perfil</Link>{' '}
+      <button type="button" className="boton-secundario" onClick={descartarPerfilPendiente}>
+        Entendido
+      </button>
+    </div>
+  );
+}
+
 function Marco() {
   const cuenta = useCuenta();
   const { cerrarSesion } = useSesion();
@@ -70,6 +88,7 @@ function Marco() {
         </div>
       </header>
       <main className="contenedor">
+        <AvisoPerfilPendiente />
         <Outlet />
       </main>
     </>

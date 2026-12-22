@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { crearIdentidadLocal, verificarEntornoLocal } from './local';
 
-const sinCredenciales = { obtenerCredLocal: async () => null };
+const sinCredenciales = {
+  obtenerCredLocal: async () => null,
+  reservarPlazaRegistro: async () => false,
+  registrarCuentaLocal: async () => 'CORREO_EXISTENTE' as const,
+};
 const reloj = () => new Date('2026-12-21T15:00:00.000Z');
 
 describe('Guardia de la Identidad_Local', () => {

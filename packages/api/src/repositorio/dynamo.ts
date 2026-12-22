@@ -9,6 +9,7 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 import {
   capacidadDeBolsa,
+  type CambiosPerfil,
   type Club,
   type CuentaAutorizada,
   type Evento,
@@ -16,9 +17,13 @@ import {
   type Reserva,
   type TipoReserva,
 } from '@pasate/core';
+import { esperarReintentoAleatorio, MAX_REINTENTOS_RESERVA } from '../reintentos';
 import { configDynamoDesdeEntorno, crearClienteDocumento, crearClienteDynamo, type ConfigDynamo } from './config';
+import { reservadorPlazaDynamo } from './plazaRegistro';
 import {
   clave,
+  credLocalAItem,
+  cuentaAItem,
   eventoAItem,
   GSI1PK_EVENTOS,
   itemAClub,
@@ -39,6 +44,7 @@ import type {
   Repositorio,
   RepositorioCredLocal,
   ResultadoAsistencia,
+  ResultadoRegistroLocal,
   ResultadoReserva,
 } from './tipos';
 
@@ -46,6 +52,9 @@ const CAMPO_CONTADOR: Readonly<Record<TipoReserva, 'reservasInternas' | 'reserva
   INTERNA: 'reservasInternas',
   EXTERNA: 'reservasExternas',
 };
+
+/** Atributos del Registro_Cuenta que `guardarPerfil` puede modificar. */
+const CAMPOS_PERFIL = ['carrera', 'semestre'] as const satisfies readonly (keyof CambiosPerfil)[];
 
 interface MotivoCancelacion {
   Code?: string;
@@ -79,9 +88,79 @@ export class RepositorioDynamo implements Repositorio, RepositorioCredLocal {
     return { sub: item.sub, hash: item.hash, sal: item.sal };
   }
 
+  /** Misma escritura condicional que el Disparador_Preregistro (Req. 2.13, 17.3). */
+  reservarPlazaRegistro(tope: number): Promise<boolean> {
+    return reservadorPlazaDynamo(this.doc, this.tabla)(tope);
+  }
+
+  /**
+   * Transacción con dos `Put` condicionados a `attribute_not_exists(PK)`: la credencial
+   * `LOCALAUTH#<correo>` y el Registro_Cuenta `USER#<sub>`. Así ni el correo ni el `sub` pisan una
+   * Cuenta existente y nunca queda una credencial sin Registro_Cuenta. Ante un `TransactionConflict`
+   * (dos registros simultáneos del mismo correo) se reintenta; el reintento ve la credencial creada
+   * por el otro y devuelve `CORREO_EXISTENTE`. Solo lo usa la Identidad_Local.
+   */
+  async registrarCuentaLocal(correo: string, credencial: CredencialLocal, registro: RegistroCuenta): Promise<ResultadoRegistroLocal> {
+    const comando = new TransactWriteCommand({
+      TransactItems: [
+        {
+          Put: {
+            TableName: this.tabla,
+            Item: credLocalAItem(correo, credencial.sub, credencial.hash, credencial.sal, false),
+            ConditionExpression: 'attribute_not_exists(PK)',
+          },
+        },
+        { Put: { TableName: this.tabla, Item: cuentaAItem(registro), ConditionExpression: 'attribute_not_exists(PK)' } },
+      ],
+    });
+    for (let intento = 0; ; intento++) {
+      try {
+        await this.doc.send(comando);
+        return 'CREADA';
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        const motivos =
+          error.name === 'TransactionCanceledException'
+            ? ((error as { CancellationReasons?: MotivoCancelacion[] }).CancellationReasons ?? []).map((m) => m.Code)
+            : [];
+        if (motivos[0] === 'ConditionalCheckFailed') return 'CORREO_EXISTENTE';
+        if (motivos[1] === 'ConditionalCheckFailed') throw new Error('Ya existe un Registro_Cuenta con ese sub.');
+        const conflicto = error.name === 'TransactionConflictException' || motivos.includes('TransactionConflict');
+        if (!conflicto || intento >= MAX_REINTENTOS_RESERVA) throw error;
+        await esperarReintentoAleatorio();
+      }
+    }
+  }
+
   async obtenerCuenta(sub: string): Promise<RegistroCuenta | null> {
     const r = await this.doc.send(new GetCommand({ TableName: this.tabla, Key: clave.cuenta(sub) }));
     return r.Item ? itemACuenta(r.Item as ItemCuenta) : null;
+  }
+
+  async guardarPerfil(sub: string, cambios: CambiosPerfil): Promise<RegistroCuenta | null> {
+    // Solo los campos editables conocidos; nunca nombres de atributo que vengan de la solicitud.
+    const asignaciones = CAMPOS_PERFIL.filter((campo) => cambios[campo] !== undefined);
+    if (asignaciones.length === 0) {
+      const r = await this.doc.send(new GetCommand({ TableName: this.tabla, Key: clave.cuenta(sub), ConsistentRead: true }));
+      return r.Item ? itemACuenta(r.Item as ItemCuenta) : null;
+    }
+    try {
+      const r = await this.doc.send(
+        new UpdateCommand({
+          TableName: this.tabla,
+          Key: clave.cuenta(sub),
+          UpdateExpression: `SET ${asignaciones.map((c) => `#${c} = :${c}`).join(', ')}`,
+          ConditionExpression: 'attribute_exists(PK)',
+          ExpressionAttributeNames: Object.fromEntries(asignaciones.map((c) => [`#${c}`, c])),
+          ExpressionAttributeValues: Object.fromEntries(asignaciones.map((c) => [`:${c}`, cambios[c]])),
+          ReturnValues: 'ALL_NEW',
+        }),
+      );
+      return r.Attributes ? itemACuenta(r.Attributes as ItemCuenta) : null;
+    } catch (error) {
+      if (error instanceof Error && error.name === 'ConditionalCheckFailedException') return null;
+      throw error;
+    }
   }
 
   async obtenerClub(id: string): Promise<Club | null> {

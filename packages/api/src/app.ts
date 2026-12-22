@@ -18,6 +18,7 @@ import { cuentaJson } from './presentacion';
 import { rutasClub } from './rutas/club';
 import { rutasEventos } from './rutas/eventos';
 import { rutasMisReservas } from './rutas/misReservas';
+import { rutasPerfil } from './rutas/perfil';
 
 export type { Dependencias } from './contexto';
 
@@ -126,6 +127,7 @@ export function createApp(deps: Dependencias): Hono<Entorno> {
 
   // Rutas protegidas.
   app.get('/yo', (c) => c.json(cuentaJson(c.var.cuenta)));
+  rutasPerfil(app, deps);
   rutasEventos(app, deps);
   rutasMisReservas(app, deps);
   rutasClub(app, deps);

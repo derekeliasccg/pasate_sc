@@ -17,12 +17,16 @@ const amplify = vi.hoisted(() => ({
   setKeyValueStorage: vi.fn(),
   signIn: vi.fn(),
   signOut: vi.fn(),
+  signUp: vi.fn(),
+  autoSignIn: vi.fn(),
   fetchAuthSession: vi.fn(),
 }));
 vi.mock('aws-amplify', () => ({ Amplify: { configure: amplify.configure } }));
 vi.mock('aws-amplify/auth', () => ({
   signIn: amplify.signIn,
   signOut: amplify.signOut,
+  signUp: amplify.signUp,
+  autoSignIn: amplify.autoSignIn,
   fetchAuthSession: amplify.fetchAuthSession,
 }));
 vi.mock('aws-amplify/auth/cognito', () => ({

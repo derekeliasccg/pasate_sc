@@ -3,9 +3,9 @@
 // demo y compara en minúsculas el texto que sigue a la única `@`, sin llamar a
 // `universidadDeCorreo` ni leer `DOMINIOS_PERMITIDOS` para calcular el valor esperado.
 //
-// Identidad_Local (Req. 17.3): su registro usará `validarAutoRegistro` y
-// `registroDesdeAutoRegistro`, que se cubren aquí. Cuando exista la ruta `/local/auth/registro`
-// (tarea 11.1), se añadirá a este conjunto de comprobaciones.
+// Identidad_Local (Req. 17.3): su registro usa `validarCorreoAutoRegistro` y
+// `registroDesdeAutoRegistro`, que se cubren aquí. La ruta `/local/auth/registro` se compara con el
+// disparador en `packages/api/src/triggers/preRegistro.propiedades.test.ts`.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { esCorreoDemoReservado, registroDesdeAutoRegistro, universidadDeCorreo, validarAutoRegistro } from './dominios';

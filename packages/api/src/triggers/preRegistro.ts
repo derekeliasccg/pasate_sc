@@ -23,9 +23,9 @@
 // asume lo peor) o la post-confirmación falla, esa plaza queda consumida. Es el lado seguro para
 // una demo: se puede perder alguna plaza, nunca superar el tope. Validar el formulario en la web
 // antes de llamar a Cognito reduce esos casos, y `npm run reset:aws` borra los usuarios
-// registrados y vuelve a poner el contador en 0. La Identidad_Local (tarea 11.1) debe consumir la
-// plaza con este mismo `reservadorPlazaDynamo`, no con una lectura seguida de una escritura.
-import { UpdateCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+// registrados y vuelve a poner el contador en 0. La Identidad_Local (`POST /local/auth/registro`)
+// consume la plaza con este mismo `reservadorPlazaDynamo` (`repositorio/plazaRegistro.ts`), no con
+// una lectura seguida de una escritura.
 import {
   interpretarTopeRegistros,
   MENSAJE_DOMINIO_NO_PERMITIDO,
@@ -34,9 +34,11 @@ import {
   validarCorreoAutoRegistro,
 } from '@pasate/core';
 import { configDynamoDesdeEntorno, crearClienteDocumento, crearClienteDynamo } from '../repositorio/config';
-import { clave } from '../repositorio/items';
+import { reservadorPlazaDynamo } from '../repositorio/plazaRegistro';
 import { crearLoggerJson, type Logger } from '../log';
 import type { EventoPreRegistro } from './tipos';
+
+export { reservadorPlazaDynamo } from '../repositorio/plazaRegistro';
 
 export interface DependenciasPreRegistro {
   /**
@@ -46,38 +48,6 @@ export interface DependenciasPreRegistro {
   reservarPlazaRegistro: (tope: number) => Promise<boolean>;
   tope: number;
   log: Logger;
-}
-
-function nombreError(e: unknown): string {
-  return typeof e === 'object' && e !== null && typeof (e as { name?: unknown }).name === 'string'
-    ? (e as { name: string }).name
-    : '';
-}
-
-/**
- * Reserva una plaza con un `UpdateItem` condicional sobre `COUNTER#REGISTROS / TOTAL`. Solo
- * `UpdateItem` (IAM mínimo). Un tope que no es un entero ≥ 1 no admite a nadie y no toca la tabla.
- * Un `valor` no numérico hace fallar la condición: se rechaza (falla cerrado).
- */
-export function reservadorPlazaDynamo(doc: DynamoDBDocumentClient, tabla: string): (tope: number) => Promise<boolean> {
-  return async (tope) => {
-    if (!Number.isSafeInteger(tope) || tope < 1) return false;
-    try {
-      await doc.send(
-        new UpdateCommand({
-          TableName: tabla,
-          Key: clave.contadorRegistros(),
-          UpdateExpression: 'SET valor = if_not_exists(valor, :cero) + :uno, entidad = if_not_exists(entidad, :entidad)',
-          ConditionExpression: 'attribute_not_exists(valor) OR valor < :tope',
-          ExpressionAttributeValues: { ':cero': 0, ':uno': 1, ':tope': tope, ':entidad': 'CONTADOR' },
-        }),
-      );
-      return true;
-    } catch (e) {
-      if (nombreError(e) === 'ConditionalCheckFailedException') return false;
-      throw e;
-    }
-  };
 }
 
 function rechazar(deps: DependenciasPreRegistro, origen: string, codigo: string, mensaje: string): never {

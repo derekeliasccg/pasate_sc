@@ -3,18 +3,9 @@
 // ruta interna; si no, el Catálogo (Req. 7.13). La navegación es siempre del router, nunca
 // `window.location`, así que un destino externo no puede sacar al usuario de la Pasate_Web.
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router';
-import { sanitizarDestino } from '@pasate/core';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
+import { consultaDestino, rutaTrasIngresar } from '../sesion/destino';
 import { useSesion } from '../sesion/Sesion';
-
-const INICIO = '/catalogo';
-
-/** Ruta a abrir tras el inicio de sesión. La raíz y /ingresar llevan al Catálogo. */
-function rutaTrasIngresar(destino: string | null): string {
-  const ruta = sanitizarDestino(destino);
-  if (ruta === '/' || /^\/ingresar(?:[/?#]|$)/.test(ruta)) return INICIO;
-  return ruta;
-}
 
 export function Ingresar() {
   const { estado, iniciarSesion } = useSesion();
@@ -76,6 +67,9 @@ export function Ingresar() {
           {enviando ? 'Ingresando…' : 'Ingresar'}
         </button>
       </form>
+      <p>
+        ¿Eres estudiante y no tienes cuenta? <Link to={`/registro${consultaDestino(params.get('destino'))}`}>Crea tu cuenta</Link>
+      </p>
     </main>
   );
 }

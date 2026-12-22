@@ -1,7 +1,7 @@
 // Cliente HTTP de la Pasate_API: agrega `Authorization: Bearer`, interpreta Respuesta_Error y
 // avisa a los suscriptores cuando la API responde 401 (la Sesion se limpia y se vuelve a /ingresar).
 // Si el token no se pudo leer por un fallo temporal, devuelve SIN_CONEXION sin llamar a la API.
-import type { Universidad } from '@pasate/core';
+import type { CambiosPerfil, Universidad } from '@pasate/core';
 import type { ClienteAuth } from '../auth/tipos';
 import { errorSinConexion, fetchGlobal, pedirJson, type FuncionFetch, type Resultado } from './http';
 import type {
@@ -17,6 +17,8 @@ import type {
 export interface ClienteApi {
   pedir<T>(metodo: 'GET' | 'POST' | 'PUT', ruta: string, cuerpo?: unknown): Promise<Resultado<T>>;
   obtenerYo(): Promise<Resultado<CuentaApi>>;
+  /** Cambios del Perfil_Usuario propio (`PUT /yo/perfil`, Req. 3.5); devuelve la Cuenta actualizada. */
+  guardarPerfil(cambios: CambiosPerfil): Promise<Resultado<CuentaApi>>;
   /** Catálogo; con `universidad`, solo los eventos de esa Universidad_Anfitriona (Req. 7.4). */
   listarEventos(universidad?: Universidad): Promise<Resultado<{ eventos: EventoApi[] }>>;
   obtenerEvento(id: string): Promise<Resultado<{ evento: EventoApi }>>;
@@ -68,6 +70,7 @@ export function crearClienteApi({ baseUrl, auth, fetch = fetchGlobal }: Opciones
   return {
     pedir,
     obtenerYo: () => pedir<CuentaApi>('GET', '/yo'),
+    guardarPerfil: (cambios) => pedir<CuentaApi>('PUT', '/yo/perfil', cambios),
     listarEventos: (universidad) =>
       pedir<{ eventos: EventoApi[] }>('GET', universidad ? `/eventos?universidad=${encodeURIComponent(universidad)}` : '/eventos'),
     obtenerEvento: (eventoId) => pedir<{ evento: EventoApi }>('GET', `/eventos/${id(eventoId)}`),

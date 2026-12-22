@@ -80,6 +80,34 @@ describe('ClienteAuth local', () => {
     expect(await auth.obtenerTokenAcceso()).toBeNull();
   });
 
+  it('R2.12 registrar envía el formulario a /local/auth/registro, guarda el token y avisa que el perfil ya quedó guardado', async () => {
+    const fetch = crearFetchFalso({
+      'POST /api/local/auth/registro': () => respuestaJson(201, { token: 'tok-registro', expiraEn: '2030-01-01T00:00:00.000Z' }),
+    });
+    const auth = crearClienteAuthLocal({ baseUrl: '/api', fetch });
+    const datos = { correo: 'nueva@ug.demo.test', contrasena: 'claveprueba1', nombre: 'Ana', apellido: 'Ficticia', carrera: 'Datos', semestre: 3 };
+
+    expect(await auth.registrar(datos)).toEqual({ ok: true, datos: { perfilIncluido: true } });
+    expect(await auth.obtenerTokenAcceso()).toBe('tok-registro');
+    expect(JSON.parse(String(fetch.llamadas[0]?.init?.body))).toEqual(datos);
+  });
+
+  it('R2.6 un rechazo del registro llega como Respuesta_Error con sus campos y no guarda token', async () => {
+    const error = {
+      codigo: 'CORREO_EXISTENTE',
+      mensaje: 'Este correo ya tiene una cuenta.',
+      idSolicitud: 'id-2',
+      campos: [{ campo: 'correo', mensaje: 'Este correo ya tiene una cuenta.' }],
+    };
+    const fetch = crearFetchFalso({ 'POST /api/local/auth/registro': () => respuestaJson(409, error) });
+    const auth = crearClienteAuthLocal({ baseUrl: '/api', fetch });
+
+    const r = await auth.registrar({ correo: 'ya@ug.demo.test', contrasena: 'claveprueba1', nombre: 'A', apellido: 'B', carrera: 'Datos', semestre: 1 });
+
+    expect(r).toEqual({ ok: false, error: { ...error, estado: 409 } });
+    expect(await auth.obtenerTokenAcceso()).toBeNull();
+  });
+
   it('R1.12 si la red falla al cerrar sesión, el token se borra igual', async () => {
     const auth = crearClienteAuthLocal({
       baseUrl: '/api',

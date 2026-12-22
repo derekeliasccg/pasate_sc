@@ -155,6 +155,31 @@ describe('Handler de Lambda con identidad del autorizador JWT', () => {
     expect(cuerpo(r)).toMatchObject({ codigo: 'NO_ENCONTRADO' });
   });
 
+  it('R2.9 R17.6 /local/auth/registro no existe en Lambda: 404 con sesión, sin crear cuentas ni recibir contraseñas', async () => {
+    const r = await handler(
+      eventoV2({
+        metodo: 'POST',
+        ruta: '/local/auth/registro',
+        claims: claimsAcceso(estudiante.sub),
+        body: JSON.stringify({ correo: 'nueva@ug.demo.test', contrasena: 'claveprueba1', nombre: 'Ana', apellido: 'Prueba', carrera: 'Datos', semestre: 2 }),
+      }),
+    );
+    expect(r.statusCode).toBe(404);
+    expect(cuerpo(r)).toMatchObject({ codigo: 'NO_ENCONTRADO' });
+    expect([...repo.cuentas.keys()]).toEqual([estudiante.sub]);
+    expect(repo.credenciales.size).toBe(0);
+    expect(repo.contadorRegistros).toBeUndefined();
+  });
+
+  it('R3.5 PUT /yo/perfil en Lambda guarda carrera y semestre del Registro_Cuenta del token', async () => {
+    const r = await handler(
+      eventoV2({ metodo: 'PUT', ruta: '/yo/perfil', claims: claimsAcceso(estudiante.sub), headers: { origin: ORIGEN }, body: '{"carrera":"Arquitectura","semestre":6}' }),
+    );
+    expect(r.statusCode).toBe(200);
+    expect(cuerpo(r)).toMatchObject({ rol: 'ESTUDIANTE', perfil: { carrera: 'Arquitectura', semestre: 6 } });
+    expect(repo.cuentas.get(estudiante.sub)).toMatchObject({ carrera: 'Arquitectura', semestre: 6 });
+  });
+
   it('R1.13 en Lambda la app no añade cabeceras CORS (las gestiona API Gateway)', async () => {
     const r = await handler(eventoV2({ ruta: '/salud', headers: { origin: ORIGEN } }));
     expect(r.statusCode).toBe(200);
@@ -225,12 +250,15 @@ describe('Módulo lambda.ts', () => {
     expect(JSON.parse(r.body)).toEqual({ estado: 'ok' });
   });
 
-  it('R17.6 /local/auth/login no es una ruta pública en Lambda: sin claims responde 401, nunca un token', async () => {
-    const { handler: h } = await import('../src/lambda');
-    const r = await h(eventoV2({ metodo: 'POST', ruta: '/local/auth/login', body: '{"correo":"a@ug.demo.test","contrasena":"x"}' }));
-    expect(r.statusCode).toBe(401);
-    expect(JSON.parse(r.body)).toMatchObject({ codigo: 'NO_AUTENTICADO' });
-  });
+  it.each(['/local/auth/login', '/local/auth/registro'])(
+    'R2.9 R17.6 %s no es una ruta pública en Lambda: sin claims responde 401, nunca un token',
+    async (ruta) => {
+      const { handler: h } = await import('../src/lambda');
+      const r = await h(eventoV2({ metodo: 'POST', ruta, body: '{"correo":"a@ug.demo.test","contrasena":"claveprueba1"}' }));
+      expect(r.statusCode).toBe(401);
+      expect(JSON.parse(r.body)).toMatchObject({ codigo: 'NO_AUTENTICADO' });
+    },
+  );
 
   it('R16.3 falta PASATE_ORIGEN_WEB: el arranque falla con un mensaje claro', async () => {
     vi.stubEnv('PASATE_ORIGEN_WEB', '');

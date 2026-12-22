@@ -12,8 +12,8 @@
 // `POST /eventos` (`randomUUID`): se sustituye de forma explícita por `ID_GENERADO` en la respuesta
 // y en el repositorio. Los ids de la semilla se conservan.
 //
-// Pendiente: `PUT /yo/perfil` (Req. 3.6) y `PUT /club/perfil` (Req. 5.9) aún no existen. Se
-// añaden como filas de `OPERACIONES` en las tareas 11.2 y 11.3, que completan la Property 1.
+// `PUT /yo/perfil` (Req. 3.6) está desde la tarea 11.1. Pendiente: `PUT /club/perfil` (Req. 5.9),
+// que se añade como fila de `OPERACIONES` en la tarea 11.3 y completa la Property 1.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -273,9 +273,9 @@ const IDS_SEMILLA = new Set([ID_EVENTO]);
 // ---------------------------------------------------------------------------
 
 interface SolicitudBase {
-  metodo: 'GET' | 'POST';
+  metodo: 'GET' | 'POST' | 'PUT';
   ruta: string;
-  /** Solo en POST: el cuerpo JSON sin claves inyectadas. */
+  /** Solo en POST y PUT: el cuerpo JSON sin claves inyectadas. */
   cuerpo?: Record<string, unknown>;
 }
 
@@ -361,10 +361,33 @@ function arbFormulario(u: Universidad): fc.Arbitrary<Record<string, unknown>> {
 }
 
 /**
+ * Cambios del Perfil_Usuario (`PUT /yo/perfil`, tarea 11.1: carrera y semestre). Válidos en su
+ * mayoría; a veces con un campo fuera de rango (400 para un Estudiante). Un Organizador aún no
+ * tiene campos editables, así que su solicitud responde 200 sin cambios.
+ */
+const arbCambiosPerfil: fc.Arbitrary<Record<string, unknown>> = fc.oneof(
+  {
+    weight: 3,
+    arbitrary: fc.record(
+      { carrera: fc.constantFrom('Arquitectura', 'Ingeniería en Datos', 'Medicina'), semestre: fc.integer({ min: 1, max: 12 }) },
+      { requiredKeys: [] },
+    ),
+  },
+  { weight: 1, arbitrary: fc.constantFrom<Record<string, unknown>>({ carrera: 'X' }, { semestre: 13 }, { semestre: 2.5 }, { carrera: 'c'.repeat(81), semestre: 3 }) },
+);
+
+/**
  * Rutas existentes que deciden o modifican datos a partir de la Sesion.
- * Tareas 11.2 y 11.3: añadir `PUT /yo/perfil` (Req. 3.6) y `PUT /club/perfil` (Req. 5.9).
+ * Tarea 11.3: añadir `PUT /club/perfil` (Req. 5.9). La tarea 11.2 amplía `perfil` con los campos
+ * nuevos de Mi perfil.
  */
 const OPERACIONES: readonly Operacion[] = [
+  {
+    nombre: 'perfil',
+    consultaLegitima: [],
+    estadosEsperados: [200, 400],
+    generar: () => arbCambiosPerfil.map((cuerpo) => ({ metodo: 'PUT', ruta: '/yo/perfil', cuerpo })),
+  },
   {
     nombre: 'reservar',
     consultaLegitima: [],
@@ -534,7 +557,7 @@ function crearAppCaso(repo: RepositorioMemoria) {
 function solicitud(base: SolicitudBase, iny?: Inyeccion): [string, RequestInit] {
   const consulta = new URLSearchParams(iny?.consulta ?? []).toString();
   const headers = new Headers({ authorization: `Bearer ${TOKEN}` });
-  if (base.metodo === 'POST') headers.set('content-type', 'application/json');
+  if (base.metodo !== 'GET') headers.set('content-type', 'application/json');
   for (const [nombre, valor] of iny?.cabeceras ?? []) headers.append(nombre, valor);
   const init: RequestInit = { method: base.metodo, headers };
   if (base.cuerpo !== undefined) init.body = JSON.stringify({ ...base.cuerpo, ...(iny?.cuerpo ?? {}) });
@@ -597,8 +620,8 @@ async function verificarCaso(caso: Caso): Promise<void> {
 }
 
 describe('Feature: pasate-mvp, Property 1: Los valores enviados por el cliente no cambian las decisiones', () => {
-  it('R1.6 R6.1 las claves inyectadas en cuerpo, consulta y cabeceras no cambian estado, codigo, respuesta ni datos persistidos', async () => {
-    // **Validates: Requirements 1.6, 6.1** (3.6 y 5.9 se completan en las tareas 11.2 y 11.3)
+  it('R1.6 R3.6 R6.1 las claves inyectadas en cuerpo, consulta y cabeceras no cambian estado, codigo, respuesta ni datos persistidos', async () => {
+    // **Validates: Requirements 1.6, 3.6, 6.1** (5.9 se completa en la tarea 11.3)
     // En fast-check 5, `assert` devuelve una promesa: sin `await` un fallo no haría fallar la prueba.
     await fc.assert(
       fc.asyncProperty(arbCaso, async (caso) => {

@@ -4,6 +4,7 @@
 // Las condiciones replican las de la transacción de DynamoDB (`dynamo.ts`).
 import {
   capacidadDeBolsa,
+  type CambiosPerfil,
   type Club,
   type CuentaAutorizada,
   type Evento,
@@ -17,6 +18,7 @@ import type {
   Repositorio,
   RepositorioCredLocal,
   ResultadoAsistencia,
+  ResultadoRegistroLocal,
   ResultadoReserva,
 } from './tipos';
 
@@ -46,6 +48,8 @@ export class RepositorioMemoria implements Repositorio, RepositorioCredLocal {
   readonly reservas = new Map<string, Reserva>();
   /** Credenciales de la Identidad_Local, por correo en minúsculas. */
   readonly credenciales = new Map<string, CredencialLocal>();
+  /** `valor` de `COUNTER#REGISTROS` (Tope_Registros); `undefined` si el contador no existe. */
+  contadorRegistros: number | undefined;
 
   /**
    * Gancho de pruebas que se ejecuta al empezar cada `reservar`, antes de comprobar las condiciones.
@@ -59,9 +63,36 @@ export class RepositorioMemoria implements Repositorio, RepositorioCredLocal {
     return cred ? copia(cred) : null;
   }
 
+  /** Misma condición que `reservadorPlazaDynamo`: sin contador o `valor < tope`, con tope entero ≥ 1. */
+  async reservarPlazaRegistro(tope: number): Promise<boolean> {
+    if (!Number.isSafeInteger(tope) || tope < 1) return false;
+    const valor = this.contadorRegistros ?? 0;
+    if (valor >= tope) return false;
+    this.contadorRegistros = valor + 1;
+    return true;
+  }
+
+  /** Síncrona e indivisible, como la transacción condicional de DynamoDB. */
+  async registrarCuentaLocal(correo: string, credencial: CredencialLocal, registro: RegistroCuenta): Promise<ResultadoRegistroLocal> {
+    const claveCorreo = correo.trim().toLowerCase();
+    if (this.credenciales.has(claveCorreo)) return 'CORREO_EXISTENTE';
+    if (this.cuentas.has(registro.sub)) throw new Error('Ya existe un Registro_Cuenta con ese sub.');
+    this.credenciales.set(claveCorreo, copia(credencial));
+    this.cuentas.set(registro.sub, copia(registro));
+    return 'CREADA';
+  }
+
   async obtenerCuenta(sub: string): Promise<RegistroCuenta | null> {
     const cuenta = this.cuentas.get(sub);
     return cuenta ? copia(cuenta) : null;
+  }
+
+  async guardarPerfil(sub: string, cambios: CambiosPerfil): Promise<RegistroCuenta | null> {
+    const cuenta = this.cuentas.get(sub);
+    if (!cuenta) return null;
+    if (cambios.carrera !== undefined) cuenta.carrera = cambios.carrera;
+    if (cambios.semestre !== undefined) cuenta.semestre = cambios.semestre;
+    return copia(cuenta);
   }
 
   async obtenerClub(id: string): Promise<Club | null> {

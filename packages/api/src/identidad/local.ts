@@ -1,5 +1,7 @@
-// Identidad_Local: emula el inicio y cierre de sesión del Servicio_Identidad en el Entorno_Local.
-// - Contraseñas verificadas contra el hash `scrypt` del seed (nunca se guardan en claro).
+// Identidad_Local: emula el registro, el inicio y el cierre de sesión del Servicio_Identidad en el
+// Entorno_Local.
+// - Registro de estudiantes con las mismas reglas que los disparadores de Cognito (Req. 17.3).
+// - Contraseñas verificadas contra el hash `scrypt` del seed o del registro (nunca se guardan en claro).
 // - Tokens JWT HS256 firmados con una clave aleatoria generada al crear la instancia; la
 //   clave vive solo en memoria del proceso y nunca se escribe en disco.
 // - Solo arranca con PASATE_ENTORNO=local y nunca dentro de AWS Lambda (Req. 17.6).
@@ -10,11 +12,19 @@ import { sign, verify } from 'hono/jwt';
 import * as z from 'zod';
 import {
   aErroresDeCampo,
+  CODIGO_CORREO_EXISTENTE,
   CODIGO_CREDENCIALES_INVALIDAS,
   errorDeValidacion,
   ErrorPasate,
+  interpretarTopeRegistros,
   LONGITUD_MAX_CONTRASENA,
+  MENSAJE_CORREO_EXISTENTE,
   MENSAJE_CREDENCIALES_INVALIDAS,
+  MENSAJE_TOPE_REGISTROS,
+  normalizarCorreo,
+  registroDesdeAutoRegistro,
+  validarCorreoAutoRegistro,
+  validarRegistro,
 } from '@pasate/core';
 import { leerJson, tokenBearer } from '../http';
 import type { RepositorioCredLocal } from '../repositorio/tipos';
@@ -62,14 +72,23 @@ export interface OpcionesIdentidadLocal {
   credenciales: RepositorioCredLocal;
   reloj: () => Date;
   env?: NodeJS.ProcessEnv;
+  /** Tope_Registros. Por defecto, `PASATE_TOPE_REGISTROS` de `env` (300 si falta), como el disparador. */
+  topeRegistros?: number;
 }
 
 export interface IdentidadLocal {
   /** Resolutor del `sub` a partir del Bearer token local. */
   resolver: ResolutorIdentidad;
-  /** Rutas públicas `/login` y `/logout`, para montar en `/local/auth`. */
+  /** Rutas públicas `/registro`, `/login` y `/logout`, para montar en `/local/auth`. */
   rutas: Hono;
 }
+
+/**
+ * Estado HTTP de `TOPE_REGISTROS` en la Identidad_Local: 409, porque la solicitud es válida pero
+ * choca con el estado actual de la demo (cupo de cuentas agotado), como los cupos agotados de una
+ * Reserva. En AWS el rechazo lo da Cognito (`UserLambdaValidationException`) y la web lo muestra igual.
+ */
+export const ESTADO_TOPE_REGISTROS = 409;
 
 interface ClaimsLocales {
   sub: string;
@@ -82,8 +101,14 @@ interface ClaimsLocales {
 const segundos = (d: Date) => Math.floor(d.getTime() / 1000);
 
 /** Crea la Identidad_Local. Aplica la guardia de entorno antes de crear la clave. */
-export function crearIdentidadLocal({ credenciales, reloj, env = process.env }: OpcionesIdentidadLocal): IdentidadLocal {
+export function crearIdentidadLocal({
+  credenciales,
+  reloj,
+  env = process.env,
+  topeRegistros,
+}: OpcionesIdentidadLocal): IdentidadLocal {
   verificarEntornoLocal(env);
+  const tope = topeRegistros ?? interpretarTopeRegistros(env.PASATE_TOPE_REGISTROS);
 
   const clave = randomBytes(32).toString('hex');
   /** `jti` revocados por logout → `exp`; se purgan al vencer. */
@@ -118,7 +143,54 @@ export function crearIdentidadLocal({ credenciales, reloj, env = process.env }: 
     return (await verificarToken(token))?.sub ?? null;
   };
 
+  /** Token_Acceso local de 60 minutos para `sub`. */
+  async function emitirToken(sub: string): Promise<{ token: string; expiraEn: string }> {
+    const iat = segundos(reloj());
+    const exp = iat + DURACION_TOKEN_SEGUNDOS;
+    const token = await sign({ sub, jti: randomUUID(), iat, exp, iss: EMISOR, aud: AUDIENCIA, token_use: 'access' }, clave, 'HS256');
+    return { token, expiraEn: new Date(exp * 1000).toISOString() };
+  }
+
   const rutas = new Hono();
+
+  // Registro de estudiantes (Req. 2.1–2.13, 17.3), con las mismas reglas que los disparadores:
+  // 1. `EsquemaRegistro` (400 VALIDACION; descarta `universidad`, `rol` y cualquier otra clave).
+  // 2. `validarCorreoAutoRegistro`: 400 DOMINIO_NO_PERMITIDO o CORREO_RESERVADO en el campo correo.
+  // 3. Correo con credencial: 409 CORREO_EXISTENTE sin modificar la Cuenta ni consumir plaza.
+  // 4. Plaza del Tope_Registros con la escritura atómica del pre-registro: 409 TOPE_REGISTROS.
+  // 5. Credencial y Registro_Cuenta (`registroDesdeAutoRegistro`, Rol ESTUDIANTE) en una sola
+  //    escritura condicional. Si otro registro del mismo correo ganó la carrera entre 3 y 5, la
+  //    respuesta es CORREO_EXISTENTE y esa plaza queda consumida, igual que en Cognito.
+  // Responde 201 con el Token_Acceso: el registro inicia la Sesion (Req. 2.12).
+  rutas.post('/registro', async (c) => {
+    const validado = validarRegistro(await leerJson(c));
+    if (!validado.ok) throw errorDeValidacion(validado.campos);
+    const datos = validado.datos;
+
+    const correoValido = validarCorreoAutoRegistro(datos.correo);
+    if (!correoValido.ok) {
+      throw new ErrorPasate(correoValido.codigo, 400, correoValido.mensaje, [{ campo: 'correo', mensaje: correoValido.mensaje }]);
+    }
+    const errorCorreoExistente = () =>
+      new ErrorPasate(CODIGO_CORREO_EXISTENTE, 409, MENSAJE_CORREO_EXISTENTE, [{ campo: 'correo', mensaje: MENSAJE_CORREO_EXISTENTE }]);
+    const correo = normalizarCorreo(datos.correo);
+    if (await credenciales.obtenerCredLocal(correo)) throw errorCorreoExistente();
+
+    const sub = randomUUID();
+    const { hash, sal } = await hashearContrasena(datos.contrasena);
+    if (!(await credenciales.reservarPlazaRegistro(tope))) {
+      throw new ErrorPasate('TOPE_REGISTROS', ESTADO_TOPE_REGISTROS, MENSAJE_TOPE_REGISTROS);
+    }
+    const registro = {
+      ...registroDesdeAutoRegistro(sub, correo, datos.nombre, datos.apellido),
+      carrera: datos.carrera,
+      semestre: datos.semestre,
+    };
+    if ((await credenciales.registrarCuentaLocal(correo, { sub, hash, sal }, registro)) === 'CORREO_EXISTENTE') {
+      throw errorCorreoExistente();
+    }
+    return c.json(await emitirToken(sub), 201);
+  });
 
   rutas.post('/login', async (c) => {
     const r = EsquemaLogin.safeParse(await leerJson(c));
@@ -136,14 +208,7 @@ export function crearIdentidadLocal({ credenciales, reloj, env = process.env }: 
     }
     if (!cred || !valida) throw new ErrorPasate(CODIGO_CREDENCIALES, 401, MENSAJE_CREDENCIALES);
 
-    const iat = segundos(reloj());
-    const exp = iat + DURACION_TOKEN_SEGUNDOS;
-    const token = await sign(
-      { sub: cred.sub, jti: randomUUID(), iat, exp, iss: EMISOR, aud: AUDIENCIA, token_use: 'access' },
-      clave,
-      'HS256',
-    );
-    return c.json({ token, expiraEn: new Date(exp * 1000).toISOString() }, 200);
+    return c.json(await emitirToken(cred.sub), 200);
   });
 
   // Cierra la sesión revocando el token en el servidor. Idempotente: responde 204 siempre.

@@ -4,13 +4,16 @@
 // comparación en minúsculas del texto que sigue a la única `@`. Los generadores repiten los de
 // `packages/core/src/dominios.propiedades.test.ts` para que cada archivo sea autónomo.
 //
-// Identidad_Local (Req. 17.3): hoy se compara el disparador con `validarAutoRegistro`, la función
-// que compartirá la Identidad_Local. Cuando exista la ruta `/local/auth/registro` (tarea 11.1), se
-// añadirá a este conjunto para comprobar que rechaza exactamente los mismos correos.
+// Identidad_Local (Req. 17.3): el disparador se compara con `validarAutoRegistro` del core y con la
+// ruta `POST /local/auth/registro` (tarea 11.1), que debe rechazar exactamente los mismos correos y
+// crear el Registro_Cuenta con la Universidad del dominio y Rol ESTUDIANTE.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { esCorreoDemoReservado, validarAutoRegistro, type Universidad } from '@pasate/core';
+import { createApp } from '../app';
+import { crearIdentidadLocal } from '../identidad/local';
 import type { EntradaLog } from '../log';
+import { RepositorioMemoria } from '../repositorio/memoria';
 import { procesarPreRegistro } from './preRegistro';
 import type { EventoPreRegistro } from './tipos';
 
@@ -134,6 +137,59 @@ describe(ETIQUETA, () => {
         }
       }),
       { numRuns: NUM_RUNS },
+    );
+  });
+
+  it('R2.2 R2.5 R2.11 R17.3 POST /local/auth/registro con contador < tope admite exactamente los correos que admite el disparador', async () => {
+    // **Validates: Requirements 2.2, 2.5, 2.11, 17.3**
+    await fc.assert(
+      fc.asyncProperty(arbCorreo, arbContadorBajoTope, async (correo, { contador, tope }) => {
+        const disparador = await ejecutar(correo, contador, tope);
+
+        const repo = new RepositorioMemoria();
+        repo.contadorRegistros = contador;
+        const identidad = crearIdentidadLocal({
+          credenciales: repo,
+          reloj: () => new Date('2026-12-21T15:00:00.000Z'),
+          env: { PASATE_ENTORNO: 'local' },
+          topeRegistros: tope,
+        });
+        const app = createApp({
+          repo,
+          identidad: identidad.resolver,
+          rutasIdentidadLocal: identidad.rutas,
+          reloj: () => new Date('2026-12-21T15:00:00.000Z'),
+          log: () => {},
+          origenWeb: 'http://localhost:5173',
+        });
+        const res = await app.request('/local/auth/registro', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ correo, contrasena: 'claveprueba1', nombre: 'Ana', apellido: 'Pérez', carrera: 'Datos', semestre: 2 }),
+        });
+
+        const universidad = oraculo(correo);
+        expect(res.status === 201).toBe(disparador.aceptado);
+        if (universidad === null) {
+          const cuerpo = (await res.json()) as { codigo: string; campos: { campo: string }[] };
+          expect(res.status).toBe(400);
+          // Un correo vacío o de más de 254 caracteres tras recortar lo rechaza antes el esquema.
+          const recortado = correo.trim();
+          expect(cuerpo.codigo).toBe(recortado === '' || recortado.length > 254 ? 'VALIDACION' : 'DOMINIO_NO_PERMITIDO');
+          expect(cuerpo.campos.map((c) => c.campo)).toEqual(['correo']);
+          expect(repo.cuentas.size + repo.credenciales.size).toBe(0);
+          expect(repo.contadorRegistros).toBe(contador);
+        } else {
+          expect(res.status).toBe(201);
+          const cuentas = [...repo.cuentas.values()];
+          expect(cuentas).toHaveLength(1);
+          expect(cuentas[0]).toMatchObject({ universidad, rol: 'ESTUDIANTE', creadoPorRegistro: true });
+          expect(cuentas[0]).not.toHaveProperty('clubId');
+          expect(repo.contadorRegistros).toBe(contador + 1);
+        }
+      }),
+      // Cada alta admitida calcula un scrypt: 100 casos bastan y no saturan la CPU de la suite.
+      { numRuns: 100 },
     );
   });
 

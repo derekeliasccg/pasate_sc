@@ -11,11 +11,24 @@
 // Token_Acceso de 60 minutos (el Token_Refresco dura 8 h y se revoca al cerrar sesión). La
 // cookie dura más que el Token_Refresco; pasado ese plazo Cognito rechaza el refresco y la
 // sesión termina.
-import { CODIGO_CREDENCIALES_INVALIDAS, MENSAJE_CREDENCIALES_INVALIDAS } from '@pasate/core';
+import {
+  CODIGO_CORREO_EXISTENTE,
+  CODIGO_CREDENCIALES_INVALIDAS,
+  MENSAJE_CORREO_EXISTENTE,
+  MENSAJE_CORREO_RESERVADO,
+  MENSAJE_CREDENCIALES_INVALIDAS,
+  MENSAJE_DOMINIO_NO_PERMITIDO,
+  MENSAJE_TOPE_REGISTROS,
+} from '@pasate/core';
 import { errorSinConexion, type ErrorCliente, type Resultado } from '../api/http';
 import type { ConfigCognito } from '../config';
 import type { DocumentoCookies } from './cookies';
-import { ErrorSesionTemporal, type ClienteAuth } from './tipos';
+import {
+  CODIGO_CUENTA_CREADA_SIN_SESION,
+  ErrorSesionTemporal,
+  MENSAJE_CUENTA_CREADA_SIN_SESION,
+  type ClienteAuth,
+} from './tipos';
 
 /** Prefijo de las claves que Amplify guarda para un cliente de aplicación. */
 export function prefijoCookiesCognito(userPoolClientId: string): string {
@@ -64,7 +77,43 @@ async function cargarAmplify(config: ConfigCognito) {
   cognitoUserPoolsTokenProvider.setKeyValueStorage(
     new CookieStorage({ secure: true, sameSite: 'strict', path: '/', expires: 1 }),
   );
-  return { signIn: auth.signIn, signOut: auth.signOut, fetchAuthSession: auth.fetchAuthSession };
+  return {
+    signIn: auth.signIn,
+    signOut: auth.signOut,
+    signUp: auth.signUp,
+    autoSignIn: auth.autoSignIn,
+    fetchAuthSession: auth.fetchAuthSession,
+  };
+}
+
+/** Rechazos propios del Disparador_Preregistro, que Cognito entrega dentro de `UserLambdaValidationException`. */
+const CODIGOS_PRE_REGISTRO = /\b(DOMINIO_NO_PERMITIDO|CORREO_RESERVADO|TOPE_REGISTROS)\b/;
+
+export const MENSAJE_CONTRASENA_COGNITO =
+  'La contraseña no cumple la política: al menos 10 caracteres, una letra minúscula y un número, sin espacios.';
+
+function errorEnCampo(codigo: string, estado: number, campo: string, mensaje: string): ErrorCliente {
+  return { codigo, mensaje, idSolicitud: '', estado, campos: [{ campo, mensaje }] };
+}
+
+/**
+ * Traduce un error de `signUp` a la Respuesta_Error que da la Identidad_Local, para que la
+ * pantalla de registro trate igual los dos adaptadores (Req. 2.3, 2.6, 2.13).
+ */
+export function errorDeRegistroCognito(e: unknown): ErrorCliente {
+  const nombre = nombreError(e);
+  if (nombre === 'UsernameExistsException') {
+    return errorEnCampo(CODIGO_CORREO_EXISTENTE, 409, 'correo', MENSAJE_CORREO_EXISTENTE);
+  }
+  if (nombre === 'InvalidPasswordException') return errorEnCampo('VALIDACION', 400, 'contrasena', MENSAJE_CONTRASENA_COGNITO);
+  if (nombre === 'UserLambdaValidationException') {
+    const mensaje = e instanceof Error ? e.message : '';
+    const codigo = CODIGOS_PRE_REGISTRO.exec(mensaje)?.[1];
+    if (codigo === 'DOMINIO_NO_PERMITIDO') return errorEnCampo(codigo, 400, 'correo', MENSAJE_DOMINIO_NO_PERMITIDO);
+    if (codigo === 'CORREO_RESERVADO') return errorEnCampo(codigo, 400, 'correo', MENSAJE_CORREO_RESERVADO);
+    if (codigo === 'TOPE_REGISTROS') return { codigo, mensaje: MENSAJE_TOPE_REGISTROS, idSolicitud: '', estado: 409 };
+  }
+  return errorSinConexion();
 }
 
 type ApiAmplify = Awaited<ReturnType<typeof cargarAmplify>>;
@@ -118,7 +167,78 @@ export function crearClienteCognito(config: ConfigCognito, { documento }: Opcion
   const intentarSignIn = (api: ApiAmplify, correo: string, contrasena: string) =>
     api.signIn({ username: correo, password: contrasena, options: { authFlowType: 'USER_SRP_AUTH' } });
 
+  const errorPasoAdicional = (): ErrorCliente => ({
+    codigo: 'PASO_ADICIONAL_REQUERIDO',
+    mensaje: MENSAJE_PASO_ADICIONAL,
+    idSolicitud: '',
+    estado: 0,
+  });
+
+  /** Inicio de sesión SRP con Amplify ya cargado. */
+  async function ingresar(api: ApiAmplify, correo: string, contrasena: string): Promise<Resultado<void>> {
+    try {
+      let salida;
+      try {
+        salida = await intentarSignIn(api, correo, contrasena);
+      } catch (e) {
+        // Quedaban tokens de una sesión anterior: se descartan y se reintenta una vez.
+        if (nombreError(e) !== 'UserAlreadyAuthenticatedException') throw e;
+        await descartarSesion(api);
+        salida = await intentarSignIn(api, correo, contrasena);
+      }
+      if (salida.nextStep.signInStep !== 'DONE') {
+        await descartarSesion(api);
+        return { ok: false, error: errorPasoAdicional() };
+      }
+      return { ok: true, datos: undefined };
+    } catch (e) {
+      if (ERRORES_CREDENCIALES.has(nombreError(e))) return { ok: false, error: errorCredenciales() };
+      return { ok: false, error: errorSinConexion() };
+    }
+  }
+
   return {
+    async registrar(datos) {
+      let api: ApiAmplify;
+      try {
+        api = await obtenerAmplify();
+      } catch {
+        return { ok: false, error: errorSinConexion() };
+      }
+      let paso: string;
+      try {
+        // Solo correo, nombre y apellido: los únicos atributos que el cliente de aplicación puede
+        // escribir (Req. 2.10). Carrera y semestre van después en `PUT /yo/perfil`.
+        const salida = await api.signUp({
+          username: datos.correo,
+          password: datos.contrasena,
+          options: { userAttributes: { email: datos.correo, given_name: datos.nombre, family_name: datos.apellido } },
+        });
+        paso = salida.nextStep.signUpStep;
+      } catch (e) {
+        return { ok: false, error: errorDeRegistroCognito(e) };
+      }
+      // El Disparador_Preregistro autoconfirma la Cuenta (Req. 2.4), así que el siguiente paso es
+      // DONE, o COMPLETE_AUTO_SIGN_IN si Amplify ofrece el inicio de sesión automático.
+      if (paso === 'COMPLETE_AUTO_SIGN_IN') {
+        try {
+          const salida = await api.autoSignIn();
+          if (salida.nextStep.signInStep === 'DONE') return { ok: true, datos: { perfilIncluido: false } };
+        } catch {
+          // Se intenta el inicio de sesión SRP normal.
+        }
+      } else if (paso !== 'DONE') {
+        // CONFIRM_SIGN_UP: el pool pidió verificar el correo, que la demo no admite.
+        return { ok: false, error: errorPasoAdicional() };
+      }
+      const sesion = await ingresar(api, datos.correo, datos.contrasena);
+      if (sesion.ok) return { ok: true, datos: { perfilIncluido: false } };
+      return {
+        ok: false,
+        error: { codigo: CODIGO_CUENTA_CREADA_SIN_SESION, mensaje: MENSAJE_CUENTA_CREADA_SIN_SESION, idSolicitud: '', estado: 0 },
+      };
+    },
+
     async iniciarSesion(correo, contrasena): Promise<Resultado<void>> {
       let api: ApiAmplify;
       try {
@@ -126,28 +246,7 @@ export function crearClienteCognito(config: ConfigCognito, { documento }: Opcion
       } catch {
         return { ok: false, error: errorSinConexion() };
       }
-      try {
-        let salida;
-        try {
-          salida = await intentarSignIn(api, correo, contrasena);
-        } catch (e) {
-          // Quedaban tokens de una sesión anterior: se descartan y se reintenta una vez.
-          if (nombreError(e) !== 'UserAlreadyAuthenticatedException') throw e;
-          await descartarSesion(api);
-          salida = await intentarSignIn(api, correo, contrasena);
-        }
-        if (salida.nextStep.signInStep !== 'DONE') {
-          await descartarSesion(api);
-          return {
-            ok: false,
-            error: { codigo: 'PASO_ADICIONAL_REQUERIDO', mensaje: MENSAJE_PASO_ADICIONAL, idSolicitud: '', estado: 0 },
-          };
-        }
-        return { ok: true, datos: undefined };
-      } catch (e) {
-        if (ERRORES_CREDENCIALES.has(nombreError(e))) return { ok: false, error: errorCredenciales() };
-        return { ok: false, error: errorSinConexion() };
-      }
+      return ingresar(api, correo, contrasena);
     },
 
     async cerrarSesion() {

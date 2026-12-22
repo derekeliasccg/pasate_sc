@@ -198,6 +198,7 @@ describe('Autenticación de rutas protegidas', () => {
   /** Rutas protegidas esperadas. Una ruta nueva registrada en la app hace fallar la primera prueba hasta añadirla aquí. */
   const PROTEGIDAS = [
     'GET /yo',
+    'PUT /yo/perfil',
     'GET /yo/reservas',
     'GET /eventos',
     'GET /eventos/:id',
@@ -214,7 +215,7 @@ describe('Autenticación de rutas protegidas', () => {
 
   it('R1.11 la lista de rutas protegidas coincide con las rutas registradas en la app', () => {
     const registradas = rutasRegistradas();
-    expect(registradas).toEqual(expect.arrayContaining(['GET /salud', 'POST /local/auth/login']));
+    expect(registradas).toEqual(expect.arrayContaining(['GET /salud', 'POST /local/auth/login', 'POST /local/auth/registro']));
     expect(registradas.filter((r) => !esPublica(r.split(' ')[1]!)).sort()).toEqual([...PROTEGIDAS].sort());
   });
 

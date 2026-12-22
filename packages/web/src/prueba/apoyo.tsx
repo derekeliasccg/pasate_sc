@@ -39,6 +39,10 @@ export function crearFetchFalso(manejadores: Record<string, Manejador>): Funcion
 export function crearAuthEnMemoria(tokenInicial: string | null): ClienteAuth {
   let token = tokenInicial;
   return {
+    async registrar() {
+      token = 'token-prueba';
+      return { ok: true, datos: { perfilIncluido: true } };
+    },
     async iniciarSesion() {
       token = 'token-prueba';
       return { ok: true, datos: undefined };
@@ -113,9 +117,9 @@ export const ubicacionActual = () => screen.getByTestId('ubicacion').textContent
 /** `esperar` por defecto no duerme, para que las reconsultas no alarguen las pruebas. */
 export function renderizarApp(
   ruta: string,
-  opciones: { fetch: FuncionFetch; token: string | null; esperar?: (ms: number) => Promise<void> },
+  opciones: { fetch: FuncionFetch; token: string | null; esperar?: (ms: number) => Promise<void>; auth?: ClienteAuth },
 ) {
-  const auth = crearAuthEnMemoria(opciones.token);
+  const auth = opciones.auth ?? crearAuthEnMemoria(opciones.token);
   const api = crearClienteApi({ baseUrl: '/api', auth, fetch: opciones.fetch });
   const esperar = opciones.esperar ?? (async () => {});
   return render(

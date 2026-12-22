@@ -4,6 +4,7 @@
 // Solo "no hay sesión" o un 401 real de la API llevan a /ingresar; un fallo temporal al leer el
 // token deja la Sesion en error con reintento y no borra los tokens.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { DatosRegistro } from '@pasate/core';
 import type { ClienteApi } from '../api/cliente';
 import { errorSinConexion, type ErrorCliente, type Resultado } from '../api/http';
 import type { CuentaApi } from '../api/tipos';
@@ -27,6 +28,15 @@ export type EstadoSesion =
 interface ValorSesion {
   estado: EstadoSesion;
   iniciarSesion(correo: string, contrasena: string): Promise<Resultado<void>>;
+  /**
+   * Registra un Estudiante e inicia su Sesion sin pedir otro inicio de sesión (Req. 2.12). Con
+   * Cognito guarda después carrera y semestre con `PUT /yo/perfil`; si ese paso falla, la Cuenta
+   * ya existe y el registro se da por completado con `perfilPendiente` activo.
+   */
+  registrar(datos: DatosRegistro): Promise<Resultado<void>>;
+  /** `true` si el último registro no pudo guardar carrera y semestre (aviso para completarlos en Mi perfil). */
+  perfilPendiente: boolean;
+  descartarPerfilPendiente(): void;
   cerrarSesion(): Promise<void>;
   recargar(): Promise<void>;
   /**
@@ -67,6 +77,7 @@ export function useCuenta(): CuentaApi {
 export function ProveedorSesion({ servicios, children }: { servicios: Servicios; children: ReactNode }) {
   const { auth, api } = servicios;
   const [estado, setEstado] = useState<EstadoSesion>({ tipo: 'cargando' });
+  const [perfilPendiente, setPerfilPendiente] = useState(false);
   // Evita que una respuesta tardía de /yo pise un estado más nuevo (por ejemplo, tras cerrar sesión).
   const version = useRef(0);
   // Ref y no estado: leerlas o cambiarlas no necesita volver a renderizar.
@@ -115,6 +126,7 @@ export function ProveedorSesion({ servicios, children }: { servicios: Servicios;
       api.alNoAutenticado(() => {
         version.current++;
         recientes.current.clear();
+        setPerfilPendiente(false);
         setEstado({ tipo: 'anonima' });
         void auth.cerrarSesion();
       }),
@@ -130,16 +142,44 @@ export function ProveedorSesion({ servicios, children }: { servicios: Servicios;
     [auth, cargarCuenta],
   );
 
+  const registrar = useCallback(
+    async (datos: DatosRegistro): Promise<Resultado<void>> => {
+      const r = await auth.registrar(datos);
+      if (!r.ok) return r;
+      let pendiente = false;
+      if (!r.datos.perfilIncluido) {
+        const perfil = await api.guardarPerfil({ carrera: datos.carrera, semestre: datos.semestre });
+        pendiente = !perfil.ok;
+      }
+      setPerfilPendiente(pendiente);
+      await cargarCuenta();
+      return { ok: true, datos: undefined };
+    },
+    [auth, api, cargarCuenta],
+  );
+
   const cerrarSesion = useCallback(async () => {
     version.current++;
     recientes.current.clear();
+    setPerfilPendiente(false);
     await auth.cerrarSesion();
     setEstado({ tipo: 'anonima' });
   }, [auth]);
 
+  const descartarPerfilPendiente = useCallback(() => setPerfilPendiente(false), []);
+
   const valor = useMemo<ValorSesion>(
-    () => ({ estado, iniciarSesion, cerrarSesion, recargar: cargarCuenta, reservasRecientes }),
-    [estado, iniciarSesion, cerrarSesion, cargarCuenta, reservasRecientes],
+    () => ({
+      estado,
+      iniciarSesion,
+      registrar,
+      perfilPendiente,
+      descartarPerfilPendiente,
+      cerrarSesion,
+      recargar: cargarCuenta,
+      reservasRecientes,
+    }),
+    [estado, iniciarSesion, registrar, perfilPendiente, descartarPerfilPendiente, cerrarSesion, cargarCuenta, reservasRecientes],
   );
 
   return (

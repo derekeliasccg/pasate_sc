@@ -1,9 +1,16 @@
-import { CODIGO_CREDENCIALES_INVALIDAS, MENSAJE_CREDENCIALES_INVALIDAS } from '@pasate/core';
 import { CookieStorage } from 'aws-amplify/utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CODIGO_CREDENCIALES_INVALIDAS,
+  MENSAJE_CREDENCIALES_INVALIDAS,
+  MENSAJE_CORREO_EXISTENTE,
+  MENSAJE_CORREO_RESERVADO,
+  MENSAJE_DOMINIO_NO_PERMITIDO,
+  MENSAJE_TOPE_REGISTROS,
+} from '@pasate/core';
 import { MENSAJE_SIN_CONEXION } from '../api/http';
-import { crearClienteCognito, MENSAJE_PASO_ADICIONAL, prefijoCookiesCognito } from './cognito';
-import { ErrorSesionTemporal } from './tipos';
+import { crearClienteCognito, MENSAJE_CONTRASENA_COGNITO, MENSAJE_PASO_ADICIONAL, prefijoCookiesCognito } from './cognito';
+import { CODIGO_CUENTA_CREADA_SIN_SESION, ErrorSesionTemporal } from './tipos';
 
 // Amplify se reemplaza por dobles: ninguna prueba contacta con Cognito. `aws-amplify/utils`
 // es el real, para comprobar las cookies que escribe `CookieStorage` en jsdom.
@@ -12,12 +19,16 @@ const amplify = vi.hoisted(() => ({
   setKeyValueStorage: vi.fn(),
   signIn: vi.fn(),
   signOut: vi.fn(),
+  signUp: vi.fn(),
+  autoSignIn: vi.fn(),
   fetchAuthSession: vi.fn(),
 }));
 vi.mock('aws-amplify', () => ({ Amplify: { configure: amplify.configure } }));
 vi.mock('aws-amplify/auth', () => ({
   signIn: amplify.signIn,
   signOut: amplify.signOut,
+  signUp: amplify.signUp,
+  autoSignIn: amplify.autoSignIn,
   fetchAuthSession: amplify.fetchAuthSession,
 }));
 vi.mock('aws-amplify/auth/cognito', () => ({
@@ -193,5 +204,98 @@ describe('ClienteAuth de Cognito', () => {
     expect(document.cookie).not.toContain('CognitoIdentityServiceProvider');
     expect(await almacen.getItem(`${prefijo}est1.refreshToken`)).toBeNull();
     expect(document.cookie).toContain('ajena=1');
+  });
+});
+
+describe('Registro con Cognito', () => {
+  const DATOS = { correo: 'nueva@ug.demo.test', contrasena: 'claveprueba1', nombre: 'Ana', apellido: 'Ficticia', carrera: 'Datos', semestre: 3 };
+  const HECHO_SIGNUP = { isSignUpComplete: true, nextStep: { signUpStep: 'DONE' } };
+
+  beforeEach(() => {
+    amplify.signUp.mockResolvedValue(HECHO_SIGNUP);
+    amplify.signIn.mockResolvedValue(HECHO);
+    amplify.signOut.mockResolvedValue(undefined);
+  });
+  afterEach(() => {
+    vi.clearAllMocks();
+    amplify.signUp.mockReset();
+    amplify.signIn.mockReset();
+    amplify.autoSignIn.mockReset();
+  });
+
+  it('R2.1 R2.10 R2.12 signUp solo con correo, nombre y apellido; luego inicia sesión con SRP y pide guardar el perfil', async () => {
+    const auth = crearClienteCognito(CONFIG);
+    expect(await auth.registrar(DATOS)).toEqual({ ok: true, datos: { perfilIncluido: false } });
+    expect(amplify.signUp).toHaveBeenCalledWith({
+      username: 'nueva@ug.demo.test',
+      password: 'claveprueba1',
+      options: { userAttributes: { email: 'nueva@ug.demo.test', given_name: 'Ana', family_name: 'Ficticia' } },
+    });
+    expect(amplify.signIn).toHaveBeenCalledWith({
+      username: 'nueva@ug.demo.test',
+      password: 'claveprueba1',
+      options: { authFlowType: 'USER_SRP_AUTH' },
+    });
+  });
+
+  it('R2.12 con COMPLETE_AUTO_SIGN_IN usa autoSignIn sin un segundo signIn', async () => {
+    amplify.signUp.mockResolvedValue({ isSignUpComplete: true, nextStep: { signUpStep: 'COMPLETE_AUTO_SIGN_IN' } });
+    amplify.autoSignIn.mockResolvedValue(HECHO);
+    const auth = crearClienteCognito(CONFIG);
+    expect(await auth.registrar(DATOS)).toEqual({ ok: true, datos: { perfilIncluido: false } });
+    expect(amplify.autoSignIn).toHaveBeenCalledTimes(1);
+    expect(amplify.signIn).not.toHaveBeenCalled();
+  });
+
+  it('R2.12 si la Cuenta se crea pero el inicio de sesión falla, avisa que debe ingresar', async () => {
+    amplify.signIn.mockRejectedValue(errorCognito('NetworkError'));
+    const auth = crearClienteCognito(CONFIG);
+    expect(await auth.registrar(DATOS)).toMatchObject({ ok: false, error: { codigo: CODIGO_CUENTA_CREADA_SIN_SESION } });
+  });
+
+  it('R2.4 si Cognito pide confirmar el correo, responde PASO_ADICIONAL_REQUERIDO sin iniciar sesión', async () => {
+    amplify.signUp.mockResolvedValue({ isSignUpComplete: false, nextStep: { signUpStep: 'CONFIRM_SIGN_UP' } });
+    const auth = crearClienteCognito(CONFIG);
+    expect(await auth.registrar(DATOS)).toMatchObject({ ok: false, error: { codigo: 'PASO_ADICIONAL_REQUERIDO' } });
+    expect(amplify.signIn).not.toHaveBeenCalled();
+  });
+
+  const lambda = (mensaje: string) => Object.assign(new Error(mensaje), { name: 'UserLambdaValidationException' });
+
+  it.each([
+    [
+      'R2.3 DOMINIO_NO_PERMITIDO del pre-registro → error en correo con la lista de dominios',
+      lambda('PreSignUp failed with error DOMINIO_NO_PERMITIDO: Usa un correo @espol.demo.test.'),
+      { codigo: 'DOMINIO_NO_PERMITIDO', campos: [{ campo: 'correo', mensaje: MENSAJE_DOMINIO_NO_PERMITIDO }] },
+    ],
+    [
+      'R2.3 CORREO_RESERVADO del pre-registro → error en correo',
+      lambda('PreSignUp failed with error CORREO_RESERVADO: Este correo está reservado.'),
+      { codigo: 'CORREO_RESERVADO', campos: [{ campo: 'correo', mensaje: MENSAJE_CORREO_RESERVADO }] },
+    ],
+    [
+      'R2.13 TOPE_REGISTROS del pre-registro → aviso de cupo agotado sin campos',
+      lambda('PreSignUp failed with error TOPE_REGISTROS: El cupo de cuentas de la demo está agotado.'),
+      { codigo: 'TOPE_REGISTROS', mensaje: MENSAJE_TOPE_REGISTROS },
+    ],
+    [
+      'R2.6 UsernameExistsException → "Este correo ya tiene una cuenta" en correo',
+      errorCognito('UsernameExistsException'),
+      { codigo: 'CORREO_EXISTENTE', campos: [{ campo: 'correo', mensaje: MENSAJE_CORREO_EXISTENTE }] },
+    ],
+    [
+      'R2.7 InvalidPasswordException → error en contraseña',
+      errorCognito('InvalidPasswordException'),
+      { codigo: 'VALIDACION', campos: [{ campo: 'contrasena', mensaje: MENSAJE_CONTRASENA_COGNITO }] },
+    ],
+    ['R14.5 otro error → SIN_CONEXION', errorCognito('NetworkError'), { codigo: 'SIN_CONEXION', mensaje: MENSAJE_SIN_CONEXION }],
+    ['R14.5 otro error de Lambda → SIN_CONEXION', lambda('PostConfirmation failed with error ATRIBUTOS_INCOMPLETOS.'), { codigo: 'SIN_CONEXION' }],
+  ])('%s', async (_caso, error, esperado) => {
+    amplify.signUp.mockRejectedValue(error);
+    const auth = crearClienteCognito(CONFIG);
+    const r = await auth.registrar(DATOS);
+    expect(r).toMatchObject({ ok: false, error: esperado });
+    if (!r.ok && !('campos' in esperado)) expect(r.error.campos).toBeUndefined();
+    expect(amplify.signIn).not.toHaveBeenCalled();
   });
 });

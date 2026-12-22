@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   EsquemaEventoNuevo,
+  MENSAJES_REGISTRO,
   aErroresDeCampo,
   esUrlHttps,
   normalizarUrlHttps,
+  validarCambiosPerfil,
   validarEventoNuevo,
+  validarRegistro,
   type EntradaEventoNuevo,
 } from './validacion';
 
@@ -198,5 +201,97 @@ describe('aErroresDeCampo', () => {
     if (r.success) return;
     const campos = aErroresDeCampo(r.error);
     expect(campos.map((c) => c.campo)).toEqual(['titulo', 'facilitador']);
+  });
+});
+
+describe('EsquemaRegistro', () => {
+  const valido = {
+    correo: '  Nueva.Persona@UG.demo.test ',
+    contrasena: 'claveprueba1',
+    nombre: ' Ana ',
+    apellido: 'Ficticia',
+    carrera: 'Ingeniería en Datos',
+    semestre: 3,
+  };
+  const campos = (cambios: Record<string, unknown>) => {
+    const r = validarRegistro({ ...valido, ...cambios });
+    return r.ok ? [] : r.campos;
+  };
+
+  it('R2.8 acepta un registro válido, recorta textos y descarta universidad y rol', () => {
+    const r = validarRegistro({ ...valido, universidad: 'ESPOL', rol: 'ORGANIZADOR', clubId: 'club-x' });
+    expect(r).toEqual({
+      ok: true,
+      datos: { correo: 'Nueva.Persona@UG.demo.test', contrasena: 'claveprueba1', nombre: 'Ana', apellido: 'Ficticia', carrera: 'Ingeniería en Datos', semestre: 3 },
+    });
+  });
+
+  it.each([
+    ['nombre', ''],
+    ['nombre', '   '],
+    ['nombre', 'n'.repeat(61)],
+    ['apellido', ''],
+    ['apellido', 'a'.repeat(61)],
+    ['carrera', 'X'],
+    ['carrera', 'c'.repeat(81)],
+    ['semestre', 0],
+    ['semestre', 13],
+    ['semestre', 2.5],
+    ['semestre', '3'],
+    ['semestre', Number.NaN],
+    ['correo', ''],
+    ['correo', `${'a'.repeat(250)}@ug.demo.test`],
+  ])('R2.8 %s inválido (%j) da un error solo en ese campo', (campo, valor) => {
+    const r = campos({ [campo]: valor });
+    expect(r.map((c) => c.campo)).toEqual([campo]);
+    expect(r[0]!.mensaje.length).toBeGreaterThan(0);
+  });
+
+  it('R2.8 acepta los límites: nombre de 1 y 60, carrera de 2 y 80, semestre 1 y 12', () => {
+    for (const cambios of [
+      { nombre: 'N', apellido: 'A', carrera: 'CC', semestre: 1 },
+      { nombre: 'n'.repeat(60), apellido: 'a'.repeat(60), carrera: 'c'.repeat(80), semestre: 12 },
+    ]) {
+      expect(validarRegistro({ ...valido, ...cambios }).ok).toBe(true);
+    }
+  });
+
+  it.each([
+    ['corta1abc', MENSAJES_REGISTRO.contrasenaMin],
+    ['SINMINUSCULA1', MENSAJES_REGISTRO.contrasenaMinuscula],
+    ['sinnumeroalguno', MENSAJES_REGISTRO.contrasenaNumero],
+    ['con espacio1a', MENSAJES_REGISTRO.contrasenaEspacios],
+    [`a1${'x'.repeat(255)}`, MENSAJES_REGISTRO.contrasenaMax],
+  ])('R2.7 contraseña %j se rechaza en el campo contrasena', (contrasena, mensaje) => {
+    expect(campos({ contrasena })).toEqual([{ campo: 'contrasena', mensaje }]);
+  });
+
+  it('R2.7 acepta una contraseña de 10 y otra de 256 caracteres con minúscula y número', () => {
+    expect(validarRegistro({ ...valido, contrasena: 'abcdefghi1' }).ok).toBe(true);
+    expect(validarRegistro({ ...valido, contrasena: `a1${'X'.repeat(254)}` }).ok).toBe(true);
+  });
+
+  it('R2.8 marca a la vez cada campo inválido', () => {
+    expect(campos({ nombre: '', carrera: 'X', semestre: 20 }).map((c) => c.campo)).toEqual(['nombre', 'carrera', 'semestre']);
+  });
+});
+
+describe('Cambios del perfil', () => {
+  it('R3.5 R3.6 el estudiante puede cambiar carrera y semestre; correo, universidad, rol y club se descartan', () => {
+    const r = validarCambiosPerfil(
+      { carrera: ' Arquitectura ', semestre: 7, correo: 'otro@espol.demo.test', universidad: 'ESPOL', rol: 'ORGANIZADOR', clubId: 'c' },
+      'ESTUDIANTE',
+    );
+    expect(r).toEqual({ ok: true, datos: { carrera: 'Arquitectura', semestre: 7 } });
+    expect(validarCambiosPerfil({}, 'ESTUDIANTE')).toEqual({ ok: true, datos: {} });
+  });
+
+  it('R3.7 carrera o semestre fuera de rango se rechazan en su campo', () => {
+    const r = validarCambiosPerfil({ carrera: 'X', semestre: 13 }, 'ESTUDIANTE');
+    expect(r.ok ? [] : r.campos.map((c) => c.campo)).toEqual(['carrera', 'semestre']);
+  });
+
+  it('R3.6 el organizador aún no tiene campos editables: todo se descarta', () => {
+    expect(validarCambiosPerfil({ carrera: 'Arquitectura', semestre: 2, rol: 'ESTUDIANTE' }, 'ORGANIZADOR')).toEqual({ ok: true, datos: {} });
   });
 });

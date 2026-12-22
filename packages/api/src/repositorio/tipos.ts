@@ -1,4 +1,5 @@
 import type {
+  CambiosPerfil,
   Club,
   CuentaAutorizada,
   EstadoCupos,
@@ -35,6 +36,12 @@ export type ResultadoAsistencia =
 /** Acceso a datos de Pásate. Las implementaciones (DynamoDB, memoria) comparten esta interfaz. */
 export interface Repositorio {
   obtenerCuenta(sub: string): Promise<RegistroCuenta | null>;
+  /**
+   * Aplica los cambios del Perfil_Usuario al Registro_Cuenta existente de `sub` (UpdateItem
+   * condicionado a que exista) y devuelve el registro actualizado, o `null` si no existe. Solo
+   * recibe campos editables ya validados; nunca Universidad, Rol, Club ni correo (Req. 3.5, 3.6).
+   */
+  guardarPerfil(sub: string, cambios: CambiosPerfil): Promise<RegistroCuenta | null>;
   obtenerClub(id: string): Promise<Club | null>;
   crearEvento(e: Evento): Promise<void>;
   obtenerEvento(id: string): Promise<EventoConCupos | null>;
@@ -86,7 +93,21 @@ export interface CredencialLocal {
   sal: string;
 }
 
-/** Lectura de credenciales de la Identidad_Local (solo en el Entorno_Local). */
+/** Resultado de crear una Cuenta en la Identidad_Local. */
+export type ResultadoRegistroLocal = 'CREADA' | 'CORREO_EXISTENTE';
+
+/** Credenciales y registro de la Identidad_Local (solo en el Entorno_Local). */
 export interface RepositorioCredLocal {
   obtenerCredLocal(correo: string): Promise<CredencialLocal | null>;
+  /**
+   * Consume atómicamente una plaza del Tope_Registros con la misma condición que el
+   * Disparador_Preregistro (`reservadorPlazaDynamo`). `false` si el tope ya estaba alcanzado.
+   */
+  reservarPlazaRegistro(tope: number): Promise<boolean>;
+  /**
+   * Crea la credencial `LOCALAUTH#<correo>` y el Registro_Cuenta `USER#<sub>` en una sola escritura
+   * condicional: ninguna de las dos sobrescribe un ítem existente. `CORREO_EXISTENTE` si el correo
+   * ya tenía credencial (no se escribe nada); lanza si el `sub` ya tenía Registro_Cuenta.
+   */
+  registrarCuentaLocal(correo: string, credencial: CredencialLocal, registro: RegistroCuenta): Promise<ResultadoRegistroLocal>;
 }

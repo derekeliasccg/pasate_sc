@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { LONGITUD_MAX_CONTRASENA, LONGITUD_MIN_CONTRASENA } from './contrasena';
 import { esFechaLocalValida, esHoraLocalValida, intentarInstanteDesdeLocal } from './tiempo';
 import {
   MODALIDADES,
@@ -6,6 +7,7 @@ import {
   UNIVERSIDADES,
   type CampoError,
   type Evento,
+  type Rol,
   type Universidad,
 } from './tipos';
 
@@ -239,4 +241,101 @@ export function validarEventoNuevo(
     universidadAnfitriona,
   };
   return { ok: true, datos: evento };
+}
+
+// ---------------------------------------------------------------------------
+// Registro de estudiantes y perfil (Req. 2.7, 2.8, 3.5–3.7)
+// ---------------------------------------------------------------------------
+
+export const MENSAJES_REGISTRO = {
+  correo: 'Ingresa tu correo.',
+  correoLargo: 'El correo no puede superar 254 caracteres.',
+  contrasena: 'Ingresa una contraseña.',
+  contrasenaMin: `La contraseña debe tener al menos ${LONGITUD_MIN_CONTRASENA} caracteres.`,
+  contrasenaMax: `La contraseña no puede superar ${LONGITUD_MAX_CONTRASENA} caracteres.`,
+  contrasenaMinuscula: 'La contraseña debe incluir al menos una letra minúscula.',
+  contrasenaNumero: 'La contraseña debe incluir al menos un número.',
+  contrasenaEspacios: 'La contraseña no puede contener espacios.',
+  nombre: 'El nombre debe tener entre 1 y 60 caracteres.',
+  apellido: 'El apellido debe tener entre 1 y 60 caracteres.',
+  carrera: 'La carrera debe tener entre 2 y 80 caracteres.',
+  semestre: 'El semestre debe ser un número entero entre 1 y 12.',
+} as const;
+
+const M = MENSAJES_REGISTRO;
+
+/** Carrera del Perfil_Usuario: 2–80 caracteres sin espacios en los extremos (Req. 2.8). */
+const campoCarrera = z.string({ error: M.carrera }).trim().min(2, M.carrera).max(80, M.carrera);
+
+/** Semestre del Perfil_Usuario: entero entre 1 y 12 (Req. 2.8). */
+const campoSemestre = z.number({ error: M.semestre }).int(M.semestre).min(1, M.semestre).max(12, M.semestre);
+
+/**
+ * Contraseña con la misma política que el User Pool (Req. 2.7): 10–256 caracteres, al menos una
+ * letra minúscula y un número. Además se rechazan los espacios, que Cognito no admite en los
+ * extremos; así una contraseña aceptada aquí también la acepta Cognito.
+ */
+const campoContrasena = z
+  .string({ error: M.contrasena })
+  .min(1, M.contrasena)
+  .min(LONGITUD_MIN_CONTRASENA, M.contrasenaMin)
+  .max(LONGITUD_MAX_CONTRASENA, M.contrasenaMax)
+  .regex(/[a-z]/, M.contrasenaMinuscula)
+  .regex(/[0-9]/, M.contrasenaNumero)
+  .refine((c) => !/\s/.test(c), M.contrasenaEspacios);
+
+/**
+ * Formulario de registro de estudiantes (Req. 2.1, 2.7, 2.8). Lo usan la pantalla `/registro`
+ * antes de enviar y la ruta `POST /local/auth/registro` de la Identidad_Local. El correo solo se
+ * exige no vacío: el dominio lo decide `validarCorreoAutoRegistro` (`DOMINIO_NO_PERMITIDO`), igual
+ * que el Disparador_Preregistro. Las claves desconocidas (p. ej. `universidad` o `rol`) se descartan.
+ */
+export const EsquemaRegistro = z
+  .object({
+    correo: z.string({ error: M.correo }).trim().min(1, M.correo).max(254, M.correoLargo),
+    contrasena: campoContrasena,
+    nombre: z.string({ error: M.nombre }).trim().min(1, M.nombre).max(60, M.nombre),
+    apellido: z.string({ error: M.apellido }).trim().min(1, M.apellido).max(60, M.apellido),
+    carrera: campoCarrera,
+    semestre: campoSemestre,
+  })
+  .strip();
+
+export type EntradaRegistro = z.input<typeof EsquemaRegistro>;
+export type DatosRegistro = z.output<typeof EsquemaRegistro>;
+
+/** Valida el formulario de registro y devuelve los datos normalizados o los errores por campo. */
+export function validarRegistro(datos: unknown): ResultadoValidacion<DatosRegistro> {
+  const r = EsquemaRegistro.safeParse(datos);
+  return r.success ? { ok: true, datos: r.data } : { ok: false, campos: aErroresDeCampo(r.error) };
+}
+
+/**
+ * Cambios del Perfil_Usuario de un Estudiante (`PUT /yo/perfil`, Req. 3.5). Cada campo es
+ * opcional: solo se modifican los que llegan. Correo, Universidad, Rol y Club no son campos del
+ * esquema, así que se descartan sin modificarlos (Req. 3.6). La tarea 11.2 añade intereses y
+ * presentación.
+ */
+export const EsquemaPerfilEstudiante = z
+  .object({
+    carrera: campoCarrera.optional(),
+    semestre: campoSemestre.optional(),
+  })
+  .strip();
+
+/** Cambios del Perfil_Usuario de un Organizador: por ahora ningún campo editable (tarea 11.2). */
+export const EsquemaPerfilOrganizador = z.object({}).strip();
+
+/** Cambios validados de un Perfil_Usuario; solo contienen campos editables por su titular. */
+export type CambiosPerfil = { carrera?: string; semestre?: number };
+
+/** Esquema de edición del Perfil_Usuario según el Rol del Registro_Cuenta. */
+export function esquemaPerfilPara(rol: Rol): z.ZodType<CambiosPerfil> {
+  return rol === 'ESTUDIANTE' ? EsquemaPerfilEstudiante : EsquemaPerfilOrganizador;
+}
+
+/** Valida los cambios del Perfil_Usuario para el Rol indicado. */
+export function validarCambiosPerfil(datos: unknown, rol: Rol): ResultadoValidacion<CambiosPerfil> {
+  const r = esquemaPerfilPara(rol).safeParse(datos);
+  return r.success ? { ok: true, datos: r.data } : { ok: false, campos: aErroresDeCampo(r.error) };
 }
