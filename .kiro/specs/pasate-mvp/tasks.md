@@ -181,7 +181,7 @@ Reglas de ejecución:
 
 ### Fase 5: Despliegue en AWS
 
-- [ ] 9. Infraestructura CDK y despliegue
+- [x] 9. Infraestructura CDK y despliegue
   - [x] 9.1 Implementar `dominios.ts` y los disparadores de Cognito
     - Crear `universidadDeCorreo`, `DOMINIOS_PERMITIDOS` y `registroDesdeAutoRegistro`
     - `triggers/preRegistro.ts`: valida el dominio y el Tope_Registros, y aplica `autoConfirmUser` solo en `PreSignUp_SignUp`
@@ -213,7 +213,7 @@ Reglas de ejecución:
     - `smoke.ts` (login con Cognito, reserva, verificación de conteos, medición de p95 con 50 solicitudes, código de salida y reset al final)
     - Scripts npm `deploy`, `deploy:web`, `seed:aws`, `smoke` y `destroy`
     - _Requirements: 4.4, 4.11, 21.1, 21.4, 21.5, 21.6_
-  - [ ] 9.8 Revisar el costo, pedir aprobación y desplegar
+  - [x] 9.8 Revisar el costo, pedir aprobación y desplegar
     - Ejecutar `cdk synth --strict` y `cdk diff`, y estimar el costo mensual con la skill `aws-billing-and-cost-management`
     - **Detenerse y pedir aprobación explícita del usuario** antes de `cdk bootstrap` y `cdk deploy`
     - Con la aprobación: desplegar, ejecutar `seed:aws`, `deploy:web` y `smoke`, y registrar el resultado y el p95

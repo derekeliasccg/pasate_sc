@@ -526,6 +526,25 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797917542776
       }
+    ],
+    "9.8 Revisar el costo, pedir aprobación y desplegar": [
+      {
+        "executionId": "708188cd-83a7-4d2e-9e7a-05fdd27cb80a",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797917743030
+      },
+      {
+        "executionId": "7491fa32-31a8-4c92-a656-29697de9fc37",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797919704306
+      }
+    ],
+    "9. Infraestructura CDK y despliegue": [
+      {
+        "executionId": "7491fa32-31a8-4c92-a656-29697de9fc37",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797919704394
+      }
     ]
   }
 }
