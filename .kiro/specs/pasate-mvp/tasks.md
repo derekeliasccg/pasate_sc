@@ -267,14 +267,14 @@ Reglas de ejecución:
     - Ejecutar `impeccable polish`
     - _Requirements: 15.1, 15.4, 15.5, 15.6, 21.2, 21.3_
 
-- [ ] 13. README y entrega
+- [x] 13. README y entrega
   - [x] 13.1 Escribir el README
     - Comandos de instalación, arranque local y reset; cuentas demo con universidad, rol y club; cómo obtener la contraseña local; cómo registrarse con dominios demo
     - Diagrama de arquitectura AWS y equivalencia local; despliegue, Prueba_Humo, eliminación, costo esperado y aviso de aprobación
     - Guion de demo de 5 minutos o menos con ambas interfaces; límites del MVP y lista de funciones para enero
     - Comando de pruebas y qué cubre cada grupo; lista de verificación manual de UI; aviso de que todo es de demostración y sin alianzas confirmadas
     - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5, 19.6, 19.7, 19.8, 19.9_
-  - [ ] 13.2 Volver a desplegar y verificar
+  - [x] 13.2 Volver a desplegar y verificar
     - Si cambió la infraestructura, **pedir aprobación antes de `cdk deploy`**
     - Ejecutar `deploy:web`, restablecer los datos demo y ejecutar `smoke`
     - _Requirements: 21.4, 21.6_
