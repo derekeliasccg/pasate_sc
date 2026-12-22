@@ -5,8 +5,8 @@ Documento para retomar el trabajo en otra sesión. No contiene secretos ni datos
 ## Estado
 
 - **Fases 1 a 5 terminadas** y revisadas con Codex: flujo obligatorio completo en local, reglas y reserva atómica, asistencia y conteos, suite de pruebas, infraestructura en CDK y despliegue en AWS con prueba de humo (p95 de 206 ms).
-- **Fase 6 en curso.** Hecho: 11.1 registro de estudiantes (`0bfe629`), 11.2 Mi perfil (`5dbc44e`), 12.1 Sistema_Visual (`730315b`) y 12.2 pantallas con el nuevo diseño (tres commits `[12.2]`: estructura y acceso, estudiante, organizador).
-- **Alcance elegido para esta entrega (plan A):** terminar el diseño visual (12.1 a 12.3), el README (13.1) y volver a desplegar la web (13.2). Quedan fuera 11.3 (perfiles de club), 11.4 y 11.5 (indicadores ODS 4).
+- **Fase 6 en curso.** Hecho: 11.1 registro de estudiantes (`0bfe629`), 11.2 Mi perfil (`5dbc44e`), 12 terminada (12.1 Sistema_Visual `730315b`, 12.2 pantallas con el nuevo diseño y 12.3 auditoría a 360 px con `check:bundle`: 125 KB gzip) y 13.1 README de entrega.
+- **Alcance elegido para esta entrega (plan A):** diseño visual (12), README (13.1) y volver a desplegar la web (13.2). Quedan fuera 11.3 (perfiles de club), 11.4 y 11.5 (indicadores ODS 4).
 - **Código de 11.5 guardado aparte:** `git stash list` muestra `stash@{0}: respaldo-11.2-11.5-parcial`. No hacer `drop`. Incluye el permiso `dynamodb:Scan` de la infraestructura, que no está desplegado.
 - **Marca:** el logo y un GIF de 10 s están en `branding/`. La paleta aproximada es marino `#111827`, coral `#FF6B55` y crema `#F8F8F3`, con tipografía tipo Poppins. El GIF queda para las diapositivas de Slidev (opcional, para después).
 
@@ -18,10 +18,8 @@ Documento para retomar el trabajo en otra sesión. No contiene secretos ni datos
 
 ## Pendiente, en este orden (una tarea a la vez, sin paralelo)
 
-1. **12.3** Auditoría a 360 px, teclado y contraste, `scripts/check-bundle.ts` (JS ≤ 200 KB gzip) y Lighthouse móvil.
-2. **13.1** README (comandos, cuentas demo, arquitectura, guion de demo de 5 minutos, límites, pruebas).
-3. **13.2** Volver a desplegar: la web (`npm run deploy:web`) y la API (`npm run deploy`, por `PUT /yo/perfil`). Ambos pasos necesitan aprobación explícita.
-4. **14** Checkpoint final.
+1. **13.2** Volver a desplegar: la web (`npm run deploy:web`) y la API (`npm run deploy`, por `PUT /yo/perfil`). Ambos pasos necesitan aprobación explícita. Después, medir Lighthouse móvil sobre el catálogo desplegado (Req. 21.2).
+2. **14** Checkpoint final.
 
 ## Pendientes fuera del plan
 
