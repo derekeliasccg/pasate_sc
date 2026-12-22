@@ -1,6 +1,6 @@
 // Formas JSON de las respuestas de la Pasate_API (ver `packages/api/src/presentacion.ts`).
 // Las fechas viajan como ISO 8601 UTC.
-import type { Modalidad, Motivo, Politica, Rol, TipoClub, TipoReserva, Universidad } from '@pasate/core';
+import type { ConteosEvento, Modalidad, Motivo, Politica, Rol, TipoClub, TipoReserva, Universidad } from '@pasate/core';
 
 /** `GET /yo`: la Cuenta de la Sesion. La interfaz se decide con este `rol` (Req. 1.9). */
 export interface CuentaApi {
@@ -98,4 +98,73 @@ export interface MiReservaApi {
   creadaEn: string;
   asistencia: string | null;
   esDemo: boolean;
+}
+
+/**
+ * Conteos de un evento o del club (`calcularConteosEvento` / `sumarConteos` del core): los tres
+ * valores externos separados (Req. 12.1), el desglose por Universidad del estudiante, solo de
+ * externas (Req. 12.2), y las internas aparte (Req. 12.3).
+ */
+export type ConteosApi = ConteosEvento;
+
+/** Datos básicos de un evento del club en el Panel_Organizador (`eventoClubJson`). */
+export interface EventoClubApi {
+  id: string;
+  titulo: string;
+  inicio: string;
+  fin: string;
+  modalidad: Modalidad;
+  politica: Politica;
+  universidadAnfitriona: Universidad;
+  aforo: number;
+  cupoExterno: number;
+  cupoInterno: number;
+  disponibles: { internos: number; externos: number };
+  esDemo: boolean;
+}
+
+/** Evento de Mis eventos con sus conteos. */
+export interface EventoClubConConteosApi extends EventoClubApi {
+  conteos: ConteosApi;
+}
+
+/** `GET /club/eventos` (Req. 11.1, 12.8): próximos (`fin > ahora`), pasados y el resumen del club. */
+export interface MisEventosClubApi {
+  proximos: EventoClubConConteosApi[];
+  pasados: EventoClubConConteosApi[];
+  resumen: ConteosApi;
+}
+
+/** Proyección mínima del estudiante para el Organizador_Anfitrion: sin correo ni `sub` (Req. 3.9, 11.2). */
+export interface EstudianteDeReservaApi {
+  nombre: string;
+  apellido: string;
+  universidad: Universidad;
+  carrera: string;
+}
+
+/**
+ * Reserva de un evento del club. `reservaId` es un identificador opaco que solo sirve para marcar
+ * la Asistencia; `estudiante` es `null` si su Registro_Cuenta ya no existe; `asistencia` es la
+ * fecha de la marca en ISO o `null`.
+ */
+export interface ReservaDeEventoApi {
+  reservaId: string;
+  estudiante: EstudianteDeReservaApi | null;
+  tipo: TipoReserva;
+  creadaEn: string;
+  asistencia: string | null;
+}
+
+/** `GET /club/eventos/:id/reservas` (Req. 11.2, 12.1–12.7). */
+export interface ReservasDeEventoApi {
+  evento: EventoClubApi;
+  conteos: ConteosApi;
+  reservas: ReservaDeEventoApi[];
+}
+
+/** `PUT /club/eventos/:id/reservas/:reservaId/asistencia` → 200. `cambiado: false` si ya estaba marcada. */
+export interface MarcaAsistenciaApi {
+  cambiado: boolean;
+  asistencia: string;
 }

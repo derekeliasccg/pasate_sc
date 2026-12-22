@@ -362,3 +362,130 @@ textarea[aria-invalid='true'] {
   color: var(--texto-suave);
   font-size: 0.9rem;
 }
+
+/* Texto solo para lectores de pantalla (p. ej. el nombre del estudiante en "Marcar asistencia"). */
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Datos que esperan una relectura (p. ej. conteos tras marcar una Asistencia). */
+.pendiente {
+  color: var(--texto-suave);
+  font-style: italic;
+}
+
+/* Panel_Organizador: conteos (Req. 12.1–12.3) */
+.panel-conteos {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.panel-conteos h3 {
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+
+.bloque-externo,
+.bloque-interno {
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+}
+
+/* El bloque interno se distingue también por su fondo y borde discontinuo, no solo por el título. */
+.bloque-interno {
+  border-style: dashed;
+  background: var(--fondo-suave);
+}
+
+.cifras {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.cifra {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  background: var(--fondo);
+}
+
+.cifra-rotulo {
+  font-weight: 600;
+}
+
+.cifra-valor {
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.cifra-definicion {
+  color: var(--texto-suave);
+  font-size: 0.9rem;
+}
+
+/* Tablas: si no caben a 360 px, se desplazan dentro de su contenedor, nunca la página. */
+.tabla-desplazable {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.tabla {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tabla caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 4px;
+}
+
+.tabla th,
+.tabla td {
+  padding: 8px;
+  border-bottom: 1px solid var(--borde);
+  text-align: left;
+  vertical-align: top;
+}
+
+.tabla tfoot th,
+.tabla tfoot td {
+  font-weight: 700;
+  border-bottom: 0;
+}
+
+.tabla-reservas {
+  min-width: 560px;
+}
+
+.aviso-fila {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+}
+
+.aviso-fila-exito {
+  color: var(--exito);
+}
+
+.aviso-fila-error {
+  color: var(--error);
+}

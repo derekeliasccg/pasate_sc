@@ -1,12 +1,24 @@
 // Textos de presentación. Las fechas se muestran siempre en Zona_Horaria_Guayaquil con las
 // funciones de `@pasate/core` (Req. 15.4).
-import { formatearFechaHora, partesLocales, type Modalidad, type Politica, type Universidad } from '@pasate/core';
+import {
+  formatearFechaHora,
+  partesLocales,
+  type Modalidad,
+  type Politica,
+  type TipoReserva,
+  type Universidad,
+} from '@pasate/core';
 import type { EventoApi, SedeApi } from './api/tipos';
 
 export const TEXTO_MODALIDAD: Readonly<Record<Modalidad, string>> = {
   PRESENCIAL: 'Presencial',
   VIRTUAL: 'Virtual',
   HIBRIDA: 'Híbrida',
+};
+
+export const TEXTO_TIPO_RESERVA: Readonly<Record<TipoReserva, string>> = {
+  INTERNA: 'Interna',
+  EXTERNA: 'Externa',
 };
 
 export const TEXTO_POLITICA_CORTO: Readonly<Record<Politica, string>> = {

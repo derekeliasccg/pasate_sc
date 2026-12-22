@@ -5,8 +5,10 @@ import { NoEncontrada, Proximamente, RutaProtegida, SoloRol } from './componente
 import { Catalogo } from './pantallas/Catalogo';
 import { FichaEvento } from './pantallas/FichaEvento';
 import { Ingresar } from './pantallas/Ingresar';
+import { MisEventos } from './pantallas/MisEventos';
 import { MisReservas } from './pantallas/MisReservas';
 import { PublicarEvento } from './pantallas/PublicarEvento';
+import { ReservasEvento } from './pantallas/ReservasEvento';
 
 export function RutasApp() {
   return (
@@ -31,7 +33,15 @@ export function RutasApp() {
           path="/org/eventos"
           element={
             <SoloRol rol="ORGANIZADOR">
-              <Proximamente titulo="Mis eventos" />
+              <MisEventos />
+            </SoloRol>
+          }
+        />
+        <Route
+          path="/org/eventos/:id"
+          element={
+            <SoloRol rol="ORGANIZADOR">
+              <ReservasEvento />
             </SoloRol>
           }
         />

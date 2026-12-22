@@ -3,7 +3,15 @@
 import type { Universidad } from '@pasate/core';
 import type { ClienteAuth } from '../auth/tipos';
 import { fetchGlobal, pedirJson, type FuncionFetch, type Resultado } from './http';
-import type { CuentaApi, EventoApi, MiReservaApi, ReservaCreadaApi } from './tipos';
+import type {
+  CuentaApi,
+  EventoApi,
+  MarcaAsistenciaApi,
+  MiReservaApi,
+  MisEventosClubApi,
+  ReservaCreadaApi,
+  ReservasDeEventoApi,
+} from './tipos';
 
 export interface ClienteApi {
   pedir<T>(metodo: 'GET' | 'POST' | 'PUT', ruta: string, cuerpo?: unknown): Promise<Resultado<T>>;
@@ -14,6 +22,12 @@ export interface ClienteApi {
   publicarEvento(datos: unknown): Promise<Resultado<{ evento: EventoApi }>>;
   reservar(eventoId: string): Promise<Resultado<ReservaCreadaApi>>;
   listarMisReservas(): Promise<Resultado<{ reservas: MiReservaApi[] }>>;
+  /** Mis eventos del Organizador: próximos, pasados y resumen del club (Req. 11.1, 12.8). */
+  listarEventosDelClub(): Promise<Resultado<MisEventosClubApi>>;
+  /** Reservas y conteos de un evento del club de la Sesion (Req. 11.2, 12.1–12.7). */
+  obtenerReservasDeEvento(eventoId: string): Promise<Resultado<ReservasDeEventoApi>>;
+  /** Marca idempotente de Asistencia, sin cuerpo (Req. 11.5, 11.6). */
+  marcarAsistencia(eventoId: string, reservaId: string): Promise<Resultado<MarcaAsistenciaApi>>;
   /** Registra una función que se llama ante cualquier 401. Devuelve la función para anular el registro. */
   alNoAutenticado(fn: () => void): () => void;
 }
@@ -52,6 +66,10 @@ export function crearClienteApi({ baseUrl, auth, fetch = fetchGlobal }: Opciones
     publicarEvento: (datos) => pedir<{ evento: EventoApi }>('POST', '/eventos', datos),
     reservar: (eventoId) => pedir<ReservaCreadaApi>('POST', `/eventos/${id(eventoId)}/reservas`),
     listarMisReservas: () => pedir<{ reservas: MiReservaApi[] }>('GET', '/yo/reservas'),
+    listarEventosDelClub: () => pedir<MisEventosClubApi>('GET', '/club/eventos'),
+    obtenerReservasDeEvento: (eventoId) => pedir<ReservasDeEventoApi>('GET', `/club/eventos/${id(eventoId)}/reservas`),
+    marcarAsistencia: (eventoId, reservaId) =>
+      pedir<MarcaAsistenciaApi>('PUT', `/club/eventos/${id(eventoId)}/reservas/${id(reservaId)}/asistencia`),
     alNoAutenticado(fn) {
       oyentes.add(fn);
       return () => oyentes.delete(fn);
