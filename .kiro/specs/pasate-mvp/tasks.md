@@ -234,15 +234,15 @@ Reglas de ejecución:
   - [x] 11.2 Implementar Mi perfil
     - `PUT /yo/perfil` con esquemas por rol que ignoran correo, universidad, rol y club; pantalla `/perfil` con campos de solo lectura y enlace a Mi club para organizadores
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8_
-  - [x] 11.3 Implementar los perfiles de club
+  - [ ] 11.3 Implementar los perfiles de club
     - `GET /clubes`, `GET /clubes/:id`, `PUT /club/perfil` (club de la sesión, nombre, tipo y universidad de solo lectura)
     - Pantallas `/clubes`, `/clubes/:id` y `/org/club` con vista previa; avatar con iniciales; enlace desde la ficha
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10_
-  - [x] 11.4 Escribir las pruebas de autorización de perfiles
+  - [ ] 11.4 Escribir las pruebas de autorización de perfiles
     - Un organizador de otro club no puede editar un club ajeno
     - Los valores de universidad o rol enviados en el registro o en el perfil no cambian nada
     - _Requirements: 18.6, 18.7_
-  - [x] 11.5 Implementar la Vista_Indicadores
+  - [ ] 11.5 Implementar la Vista_Indicadores
     - `calcularIndicadores` en el core, `GET /indicadores` (solo agregados) y la pantalla con definiciones de una línea para cupo ofrecido, reserva y asistencia
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5_
   - [ ]* 11.6 Escribir la prueba de propiedad de conservación de indicadores
