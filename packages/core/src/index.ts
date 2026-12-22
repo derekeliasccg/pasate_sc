@@ -9,3 +9,4 @@ export * from './destino';
 export * from './validacion';
 export * from './errores';
 export * from './contrasena';
+export * from './dominios';

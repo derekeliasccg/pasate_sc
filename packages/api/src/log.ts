@@ -25,6 +25,19 @@ export type EntradaLog =
       idSolicitud: string;
       /** Solo el nombre del error (p. ej. `TypeError`); el mensaje puede contener datos. */
       tipoError: string;
+    }
+  | {
+      /** Disparadores de Cognito: nunca el correo ni los nombres, solo el resultado. */
+      nivel: 'info' | 'warn' | 'error';
+      evento: 'disparador';
+      disparador: 'PRE_REGISTRO' | 'POST_CONFIRMACION';
+      /** `triggerSource` de Cognito (p. ej. `PreSignUp_SignUp`). */
+      origen: string;
+      /** Código del resultado (p. ej. `ADMITIDO`, `DOMINIO_NO_PERMITIDO`, `CREADA`). */
+      resultado: string;
+      subHash?: string;
+      /** Solo el nombre del error, si lo hubo. */
+      tipoError?: string;
     };
 
 export type Logger = (entrada: EntradaLog) => void;

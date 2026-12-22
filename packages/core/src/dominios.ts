@@ -1,0 +1,112 @@
+// Dominios_Permitidos y reglas del auto-registro de estudiantes (Req. 2.2, 2.5, 2.11, 2.13, 17.3).
+// Las usan el Disparador_Preregistro, el Disparador_Postconfirmacion y la Identidad_Local, para
+// que AWS y el Entorno_Local acepten y rechacen exactamente los mismos registros.
+import { ErrorPasate } from './errores';
+import type { RegistroCuenta, Universidad } from './tipos';
+
+/** Dominios de correo aceptados en el registro del MVP: solo dominios demo. */
+export const DOMINIOS_PERMITIDOS: Readonly<Record<string, Universidad>> = Object.freeze({
+  'espol.demo.test': 'ESPOL',
+  'ug.demo.test': 'UG',
+  'ucsg.demo.test': 'UCSG',
+});
+
+/** Tope_Registros por defecto: Cuentas que pueden crearse por registro. */
+export const TOPE_REGISTROS_POR_DEFECTO = 300;
+
+/** Lista legible de dominios, p. ej. `@espol.demo.test, @ug.demo.test o @ucsg.demo.test`. */
+function listaDominios(): string {
+  const dominios = Object.keys(DOMINIOS_PERMITIDOS).map((d) => `@${d}`);
+  if (dominios.length <= 1) return dominios.join('');
+  return `${dominios.slice(0, -1).join(', ')} o ${dominios[dominios.length - 1]}`;
+}
+
+export const MENSAJE_DOMINIO_NO_PERMITIDO = `Usa un correo ${listaDominios()}.`;
+export const MENSAJE_TOPE_REGISTROS = 'El cupo de cuentas de la demo está agotado.';
+
+/** Normaliza un correo para compararlo y guardarlo: sin espacios en los extremos y en minúsculas. */
+export function normalizarCorreo(correo: string): string {
+  return correo.trim().toLowerCase();
+}
+
+/**
+ * Universidad asociada al dominio del correo, o `null` si el dominio no está en los
+ * Dominios_Permitidos. Exige exactamente una `@`, parte local no vacía, ningún espacio ni
+ * carácter de control, y compara el dominio completo (sin subdominios ni sufijos).
+ */
+export function universidadDeCorreo(correo: string): Universidad | null {
+  const normalizado = normalizarCorreo(correo);
+  // Sin espacios ni caracteres de control (U+0000–U+001F, U+007F) en la dirección.
+  if (/[\s\u0000-\u001f\u007f]/.test(normalizado)) return null;
+  const partes = normalizado.split('@');
+  if (partes.length !== 2) return null;
+  const [local, dominio] = partes as [string, string];
+  if (local.length === 0 || dominio.length === 0) return null;
+  // `Object.hasOwn` evita aceptar claves heredadas como `constructor` o `__proto__`.
+  return Object.hasOwn(DOMINIOS_PERMITIDOS, dominio) ? (DOMINIOS_PERMITIDOS[dominio] ?? null) : null;
+}
+
+export type ResultadoAutoRegistro =
+  | { ok: true; universidad: Universidad }
+  | { ok: false; codigo: 'DOMINIO_NO_PERMITIDO' | 'TOPE_REGISTROS'; mensaje: string };
+
+/**
+ * Decide si se admite un auto-registro: primero el dominio y después el Tope_Registros.
+ * Se rechaza cuando `contadorActual >= tope` (Req. 2.13). Un contador inválido o negativo
+ * cuenta como 0; un tope inválido se trata como alcanzado (falla cerrado).
+ */
+export function validarAutoRegistro(correo: string, contadorActual: number, tope: number): ResultadoAutoRegistro {
+  const universidad = universidadDeCorreo(correo);
+  if (universidad === null) {
+    return { ok: false, codigo: 'DOMINIO_NO_PERMITIDO', mensaje: MENSAJE_DOMINIO_NO_PERMITIDO };
+  }
+  const contador = Number.isFinite(contadorActual) && contadorActual > 0 ? contadorActual : 0;
+  const topeValido = Number.isInteger(tope) && tope >= 0;
+  if (!topeValido || contador >= tope) {
+    return { ok: false, codigo: 'TOPE_REGISTROS', mensaje: MENSAJE_TOPE_REGISTROS };
+  }
+  return { ok: true, universidad };
+}
+
+/**
+ * Interpreta `PASATE_TOPE_REGISTROS`: vacío o ausente → 300; un entero ≥ 0 → ese valor.
+ * Cualquier otro valor es un error de configuración y lanza.
+ */
+export function interpretarTopeRegistros(valor: string | undefined): number {
+  const texto = valor?.trim() ?? '';
+  if (texto === '') return TOPE_REGISTROS_POR_DEFECTO;
+  if (!/^\d+$/.test(texto)) throw new Error('PASATE_TOPE_REGISTROS debe ser un entero mayor o igual a 0.');
+  const tope = Number(texto);
+  if (!Number.isSafeInteger(tope)) throw new Error('PASATE_TOPE_REGISTROS debe ser un entero mayor o igual a 0.');
+  return tope;
+}
+
+/**
+ * Registro_Cuenta de una Cuenta creada por registro: siempre Rol ESTUDIANTE (Req. 2.11), con la
+ * Universidad del dominio del correo (Req. 2.5), sin Club y sin perfil adicional.
+ * Lanza `DOMINIO_NO_PERMITIDO` si el dominio no está en los Dominios_Permitidos.
+ */
+export function registroDesdeAutoRegistro(
+  sub: string,
+  correo: string,
+  nombre: string,
+  apellido: string,
+): RegistroCuenta {
+  const universidad = universidadDeCorreo(correo);
+  if (universidad === null) {
+    throw new ErrorPasate('DOMINIO_NO_PERMITIDO', 400, MENSAJE_DOMINIO_NO_PERMITIDO, [
+      { campo: 'correo', mensaje: MENSAJE_DOMINIO_NO_PERMITIDO },
+    ]);
+  }
+  return {
+    sub,
+    universidad,
+    rol: 'ESTUDIANTE',
+    correo: normalizarCorreo(correo),
+    nombre: nombre.trim(),
+    apellido: apellido.trim(),
+    intereses: [],
+    esDemo: false,
+    creadoPorRegistro: true,
+  };
+}
