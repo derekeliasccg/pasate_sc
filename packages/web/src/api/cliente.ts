@@ -1,8 +1,9 @@
 // Cliente HTTP de la Pasate_API: agrega `Authorization: Bearer`, interpreta Respuesta_Error y
 // avisa a los suscriptores cuando la API responde 401 (la Sesion se limpia y se vuelve a /ingresar).
+// Si el token no se pudo leer por un fallo temporal, devuelve SIN_CONEXION sin llamar a la API.
 import type { Universidad } from '@pasate/core';
 import type { ClienteAuth } from '../auth/tipos';
-import { fetchGlobal, pedirJson, type FuncionFetch, type Resultado } from './http';
+import { errorSinConexion, fetchGlobal, pedirJson, type FuncionFetch, type Resultado } from './http';
 import type {
   CuentaApi,
   EventoApi,
@@ -43,7 +44,14 @@ export function crearClienteApi({ baseUrl, auth, fetch = fetchGlobal }: Opciones
 
   async function pedir<T>(metodo: 'GET' | 'POST' | 'PUT', ruta: string, cuerpo?: unknown): Promise<Resultado<T>> {
     const headers: Record<string, string> = { Accept: 'application/json' };
-    const token = await auth.obtenerTokenAcceso();
+    let token: string | null;
+    try {
+      token = await auth.obtenerTokenAcceso();
+    } catch {
+      // ErrorSesionTemporal (revisión 9.6): no se envía la solicitud sin token, porque el 401
+      // cerraría una sesión que puede seguir siendo válida. La pantalla ofrece reintentar.
+      return { ok: false, error: errorSinConexion() };
+    }
     if (token) headers.Authorization = `Bearer ${token}`;
     const init: RequestInit = { method: metodo, headers };
     if (cuerpo !== undefined) {

@@ -3,6 +3,7 @@ import { CookieStorage } from 'aws-amplify/utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MENSAJE_SIN_CONEXION } from '../api/http';
 import { crearClienteCognito, MENSAJE_PASO_ADICIONAL, prefijoCookiesCognito } from './cognito';
+import { ErrorSesionTemporal } from './tipos';
 
 // Amplify se reemplaza por dobles: ninguna prueba contacta con Cognito. `aws-amplify/utils`
 // es el real, para comprobar las cookies que escribe `CookieStorage` en jsdom.
@@ -94,11 +95,40 @@ describe('ClienteAuth de Cognito', () => {
     expect(await auth.obtenerTokenAcceso()).toBe('token-acceso');
   });
 
-  it('R1.1 sin sesión o si falla la sesión, obtenerTokenAcceso devuelve null', async () => {
+  it('R1.1 sin tokens, sin usuario autenticado o con el refresco rechazado, obtenerTokenAcceso devuelve null', async () => {
     const auth = crearClienteCognito(CONFIG);
     expect(await auth.obtenerTokenAcceso()).toBeNull();
-    amplify.fetchAuthSession.mockRejectedValue(errorCognito('NetworkError'));
-    expect(await auth.obtenerTokenAcceso()).toBeNull();
+    for (const nombre of ['UserUnAuthenticatedException', 'NotAuthorizedException']) {
+      amplify.fetchAuthSession.mockRejectedValueOnce(errorCognito(nombre));
+      expect(await auth.obtenerTokenAcceso()).toBeNull();
+    }
+  });
+
+  it('R14.5 un fallo de red al leer el token lanza ErrorSesionTemporal, conserva las cookies y el reintento entrega el token', async () => {
+    const auth = crearClienteCognito(CONFIG);
+    const cookie = `${prefijoCookiesCognito(CONFIG.userPoolClientId)}est1.refreshToken`;
+    document.cookie = `${cookie}=refresco; Path=/`;
+    amplify.fetchAuthSession
+      .mockRejectedValueOnce(errorCognito('NetworkError'))
+      .mockResolvedValueOnce({ tokens: { accessToken: { toString: () => 'token-acceso' } } });
+
+    await expect(auth.obtenerTokenAcceso()).rejects.toBeInstanceOf(ErrorSesionTemporal);
+    expect(document.cookie).toContain(`${cookie}=refresco`);
+    expect(amplify.signOut).not.toHaveBeenCalled();
+
+    expect(await auth.obtenerTokenAcceso()).toBe('token-acceso');
+  });
+
+  it('R14.5 si no se pudo cargar Amplify, obtenerTokenAcceso lanza ErrorSesionTemporal y la siguiente llamada lo vuelve a cargar', async () => {
+    amplify.configure.mockImplementationOnce(() => {
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    amplify.fetchAuthSession.mockResolvedValue({ tokens: { accessToken: { toString: () => 'token-acceso' } } });
+    const auth = crearClienteCognito(CONFIG);
+
+    await expect(auth.obtenerTokenAcceso()).rejects.toBeInstanceOf(ErrorSesionTemporal);
+    expect(await auth.obtenerTokenAcceso()).toBe('token-acceso');
+    expect(amplify.configure).toHaveBeenCalledTimes(2);
   });
 
   it('R1.2 las credenciales inválidas dan el mismo mensaje genérico que la Identidad_Local', async () => {

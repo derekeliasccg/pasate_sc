@@ -1,9 +1,11 @@
 // Servicios (identidad y API) y Sesion de la web.
 // La interfaz se decide solo con el Rol que devuelve `GET /yo` (Req. 1.9): no se guarda
 // ningún Rol en el navegador; cada carga de la app vuelve a preguntar a la API.
+// Solo "no hay sesión" o un 401 real de la API llevan a /ingresar; un fallo temporal al leer el
+// token deja la Sesion en error con reintento y no borra los tokens.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ClienteApi } from '../api/cliente';
-import type { ErrorCliente, Resultado } from '../api/http';
+import { errorSinConexion, type ErrorCliente, type Resultado } from '../api/http';
 import type { CuentaApi } from '../api/tipos';
 import type { ClienteAuth } from '../auth/tipos';
 
@@ -82,7 +84,15 @@ export function ProveedorSesion({ servicios, children }: { servicios: Servicios;
 
   const cargarCuenta = useCallback(async () => {
     const mia = ++version.current;
-    const token = await auth.obtenerTokenAcceso();
+    let token: string | null;
+    try {
+      token = await auth.obtenerTokenAcceso();
+    } catch {
+      // ErrorSesionTemporal (revisión 9.6): ni /ingresar ni cierre de sesión; las cookies se
+      // conservan y <RutaProtegida> muestra el aviso con "Reintentar" (`recargar`).
+      if (mia === version.current) setEstado({ tipo: 'error', error: errorSinConexion() });
+      return;
+    }
     if (!token) {
       if (mia === version.current) setEstado({ tipo: 'anonima' });
       return;

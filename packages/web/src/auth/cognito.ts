@@ -15,7 +15,7 @@ import { CODIGO_CREDENCIALES_INVALIDAS, MENSAJE_CREDENCIALES_INVALIDAS } from '@
 import { errorSinConexion, type ErrorCliente, type Resultado } from '../api/http';
 import type { ConfigCognito } from '../config';
 import type { DocumentoCookies } from './cookies';
-import type { ClienteAuth } from './tipos';
+import { ErrorSesionTemporal, type ClienteAuth } from './tipos';
 
 /** Prefijo de las claves que Amplify guarda para un cliente de aplicación. */
 export function prefijoCookiesCognito(userPoolClientId: string): string {
@@ -24,6 +24,12 @@ export function prefijoCookiesCognito(userPoolClientId: string): string {
 
 /** Errores de Cognito que se responden con el mensaje genérico de credenciales (Req. 1.2). */
 const ERRORES_CREDENCIALES = new Set(['NotAuthorizedException', 'UserNotFoundException']);
+
+/**
+ * Errores de `fetchAuthSession` que significan "no hay sesión": sin usuario autenticado o
+ * Token_Refresco rechazado (vencido o revocado). Cualquier otro es un fallo temporal.
+ */
+const ERRORES_SIN_SESION = new Set(['UserUnAuthenticatedException', 'NotAuthorizedException']);
 
 export const MENSAJE_PASO_ADICIONAL =
   'Esta cuenta necesita un paso adicional (por ejemplo, confirmar el correo o cambiar la contraseña) que la demo no admite. Pide ayuda al equipo de Pásate.';
@@ -158,13 +164,23 @@ export function crearClienteCognito(config: ConfigCognito, { documento }: Opcion
     },
 
     async obtenerTokenAcceso() {
+      let api: ApiAmplify;
       try {
-        const api = await obtenerAmplify();
-        // Amplify refresca el Token_Acceso con el Token_Refresco si venció.
+        api = await obtenerAmplify();
+      } catch (e) {
+        // No se descargó Amplify: no se sabe si hay sesión. Se reintenta en la siguiente llamada.
+        throw new ErrorSesionTemporal({ cause: e });
+      }
+      try {
+        // Amplify refresca el Token_Acceso con el Token_Refresco si venció. Sin tokens devuelve
+        // `tokens: undefined`; si Cognito rechaza el refresco, Amplify devuelve sin tokens o lanza
+        // NotAuthorizedException.
         const sesion = await api.fetchAuthSession();
         return sesion.tokens?.accessToken.toString() ?? null;
-      } catch {
-        return null;
+      } catch (e) {
+        if (ERRORES_SIN_SESION.has(nombreError(e))) return null;
+        // Red u otro fallo: la sesión puede seguir siendo válida y las cookies se conservan.
+        throw new ErrorSesionTemporal({ cause: e });
       }
     },
   };

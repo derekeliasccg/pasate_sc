@@ -310,7 +310,8 @@ Middleware, en orden: `idSolicitud` (UUID por solicitud, en cabecera `x-id-solic
 - **Autenticación (`auth/`):** interfaz `ClienteAuth { registrar, iniciarSesion, cerrarSesion, obtenerTokenAcceso }`. Hay dos implementaciones, elegidas con `VITE_MODO_IDENTIDAD`:
   - `cognito`: `aws-amplify/auth` (v6, importación modular) con `cognitoUserPoolsTokenProvider.setKeyValueStorage(new CookieStorage({ secure: true, sameSite: 'strict', expires: 1 }))` (Req. 1.3). `cerrarSesion` llama a `signOut()`, que revoca el Token_Refresco (Req. 1.12).
   - `local`: usa `/local/auth/*` y guarda el token en una cookie con los mismos atributos.
-- **Cliente HTTP (`api/cliente.ts`):** agrega `Authorization: Bearer`, interpreta `Respuesta_Error` y expone `{ ok, datos } | { ok: false, error }`.
+  - `obtenerTokenAcceso` devuelve `null` solo si no hay sesión (sin tokens, `UserUnAuthenticatedException` o refresco rechazado con `NotAuthorizedException`). Ante un fallo temporal (red, descarga de Amplify u otro error) lanza `ErrorSesionTemporal` y no toca las cookies.
+- **Cliente HTTP (`api/cliente.ts`):** agrega `Authorization: Bearer`, interpreta `Respuesta_Error` y expone `{ ok, datos } | { ok: false, error }`. Con `ErrorSesionTemporal` no envía la solicitud y devuelve `SIN_CONEXION`, que la pantalla muestra con "Reintentar". En el arranque, la Sesion queda en error con reintento en vez de ir a `/ingresar`. Solo "no hay sesión" o un 401 real de la API cierran la sesión.
 - **Rutas y guardas:** `<RutaProtegida rol="ORGANIZADOR">` consulta `GET /yo`; no usa un rol guardado (Req. 1.9). Sin sesión redirige a `/ingresar?destino=…`, y el destino pasa por `sanitizarDestino` (Req. 7.12, 7.13).
 
 | Ruta | Interfaz | Pantalla |

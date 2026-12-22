@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { crearAuthEnMemoria, crearFetchFalso, respuestaJson } from '../prueba/apoyo';
+import { ErrorSesionTemporal } from '../auth/tipos';
 import { crearClienteApi } from './cliente';
+import { MENSAJE_SIN_CONEXION } from './http';
 
 describe('Cliente HTTP de la API', () => {
   it('R1.4 envía el Token_Acceso como Bearer y devuelve los datos en { ok: true }', async () => {
@@ -71,6 +73,26 @@ describe('Cliente HTTP de la API', () => {
 
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatchObject({ codigo: 'SIN_CONEXION', estado: 0 });
+  });
+
+  it('R14.5 si el token no se pudo leer por un fallo temporal, no envía la solicitud ni cierra la sesión; el reintento va con el token', async () => {
+    const fetch = crearFetchFalso({ 'GET /api/eventos': () => respuestaJson(200, { eventos: [] }) });
+    const obtenerTokenAcceso = vi
+      .fn<() => Promise<string | null>>()
+      .mockRejectedValueOnce(new ErrorSesionTemporal({ cause: new TypeError('Failed to fetch') }))
+      .mockResolvedValueOnce('tok-1');
+    const api = crearClienteApi({ baseUrl: '/api', auth: { obtenerTokenAcceso }, fetch });
+    const oyente = vi.fn();
+    api.alNoAutenticado(oyente);
+
+    const r = await api.listarEventos();
+
+    expect(r).toEqual({ ok: false, error: { codigo: 'SIN_CONEXION', mensaje: MENSAJE_SIN_CONEXION, idSolicitud: '', estado: 0 } });
+    expect(fetch.llamadas).toHaveLength(0);
+    expect(oyente).not.toHaveBeenCalled();
+
+    expect(await api.listarEventos()).toEqual({ ok: true, datos: { eventos: [] } });
+    expect((fetch.llamadas[0]?.init?.headers as Record<string, string>).Authorization).toBe('Bearer tok-1');
   });
 
   it('R1.11 un 401 avisa a los suscriptores para cerrar la sesión', async () => {
