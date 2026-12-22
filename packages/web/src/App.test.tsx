@@ -141,7 +141,8 @@ describe('Catálogo y ficha', () => {
     const enlace = await screen.findByRole('link', { name: EVENTO_PUBLICO.titulo });
     expect(enlace.getAttribute('href')).toBe(`/eventos/${EVENTO_PUBLICO.id}`);
     const tarjeta = enlace.closest('li') as HTMLElement;
-    expect(within(tarjeta).getByText('ESPOL · Club de Robótica Ficticio')).toBeTruthy();
+    expect(within(tarjeta).getByText('Club de Robótica Ficticio')).toBeTruthy();
+    expect(within(tarjeta).getByText('ESPOL')).toBeTruthy();
     expect(within(tarjeta).queryByText(/demo-club-espol-robotica/)).toBeNull();
     expect(within(tarjeta).getByText(/Ana Ficticia/)).toBeTruthy();
     // 15:00 UTC = 10:00 en Guayaquil (UTC-5).
@@ -153,7 +154,8 @@ describe('Catálogo y ficha', () => {
     renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch: fetchConCuenta(ESTUDIANTE_UG), token: 'tok' });
 
     expect(await screen.findByRole('heading', { name: /Taller de robótica básica/ })).toBeTruthy();
-    expect(screen.getByText('ESPOL · Club de Robótica Ficticio')).toBeTruthy();
+    expect(screen.getByText('Club de Robótica Ficticio')).toBeTruthy();
+    expect(screen.getByText('ESPOL')).toBeTruthy();
     expect(screen.queryByText(/demo-club-espol-robotica/)).toBeNull();
     expect(screen.getByText('Ingeniera de demostración.')).toBeTruthy();
     expect(screen.getByText(/jue 10 ene 2030, 10:00 – 12:00/)).toBeTruthy();
@@ -659,7 +661,8 @@ describe('Mis reservas', () => {
     const enlace = await screen.findByRole('link', { name: PRESENCIAL.titulo });
     expect(enlace.getAttribute('href')).toBe(`/eventos/${PRESENCIAL.eventoId}`);
     const presencial = enlace.closest('li') as HTMLElement;
-    expect(within(presencial).getByText('ESPOL · Club de Robótica Ficticio')).toBeTruthy();
+    expect(within(presencial).getByText('Club de Robótica Ficticio')).toBeTruthy();
+    expect(within(presencial).getByText('ESPOL')).toBeTruthy();
     // 15:00 UTC = 10:00 en Guayaquil (UTC-5).
     expect(within(presencial).getByText(/jue 10 ene 2030, 10:00 – 12:00/)).toBeTruthy();
     expect(within(presencial).getByText('Campus Prosperina · Edificio 11, aula 201')).toBeTruthy();
@@ -668,7 +671,8 @@ describe('Mis reservas', () => {
     expect(within(presencial).queryByText('Enlace de acceso')).toBeNull();
 
     const virtual = screen.getByRole('link', { name: VIRTUAL.titulo }).closest('li') as HTMLElement;
-    expect(within(virtual).getByText('UCSG · Asociación de Datos Ficticia')).toBeTruthy();
+    expect(within(virtual).getByText('Asociación de Datos Ficticia')).toBeTruthy();
+    expect(within(virtual).getByText('UCSG')).toBeTruthy();
     expect(within(virtual).getByText(/sáb 12 ene 2030, 15:00 – 16:00/)).toBeTruthy();
     expect(within(virtual).getByRole('link', { name: 'https://example.com/sala-demo' })).toBeTruthy();
     expect(within(virtual).getByText(VIRTUAL.instrucciones)).toBeTruthy();
@@ -679,7 +683,7 @@ describe('Mis reservas', () => {
   it('R14.4 sin reservas muestra un estado vacío con enlace al catálogo', async () => {
     renderizarApp('/mis-reservas', { fetch: fetchMisReservas([]), token: 'tok' });
 
-    expect(await screen.findByText('Aún no tienes reservas.')).toBeTruthy();
+    expect(await screen.findByText('Aún no tienes reservas')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Explorar el catálogo' }).getAttribute('href')).toBe('/catalogo');
   });
 
@@ -750,7 +754,7 @@ describe('Mis reservas', () => {
     await reservarYAbrirMisReservas(usuario);
 
     expect(await screen.findByRole('link', { name: PRESENCIAL.titulo })).toBeTruthy();
-    expect(screen.queryByText('Aún no tienes reservas.')).toBeNull();
+    expect(screen.queryByText('Aún no tienes reservas')).toBeNull();
     expect(screen.queryByText(/puede tardar unos segundos/)).toBeNull();
     expect(e.consultas()).toBe(2);
     expect(e.esperas).toEqual([500]);
@@ -764,7 +768,7 @@ describe('Mis reservas', () => {
     await reservarYAbrirMisReservas(usuario);
 
     expect(await screen.findByText('Tu reserva reciente puede tardar unos segundos en aparecer.')).toBeTruthy();
-    expect(screen.queryByText('Aún no tienes reservas.')).toBeNull();
+    expect(screen.queryByText('Aún no tienes reservas')).toBeNull();
     expect(e.consultas()).toBe(4);
     expect(e.esperas).toEqual([500, 1000, 2000]);
 
@@ -788,7 +792,7 @@ describe('Mis reservas', () => {
     await usuario.click(screen.getByRole('button', { name: 'Ingresar' }));
     await usuario.click(within(await screen.findByRole('navigation', { name: 'Principal' })).getByRole('link', { name: 'Mis reservas' }));
 
-    expect(await screen.findByText('Aún no tienes reservas.')).toBeTruthy();
+    expect(await screen.findByText('Aún no tienes reservas')).toBeTruthy();
     expect(e.consultas()).toBe(1);
     expect(e.esperas).toEqual([]);
   });
@@ -843,7 +847,7 @@ describe('Filtro del catálogo', () => {
     const usuario = userEvent.setup();
     renderizarApp('/catalogo?universidad=UCSG', { fetch: fetchFiltro(), token: 'tok' });
 
-    expect(await screen.findByText('No hay eventos próximos de UCSG.')).toBeTruthy();
+    expect(await screen.findByText('No hay eventos próximos de UCSG')).toBeTruthy();
     expect((screen.getByLabelText('Universidad anfitriona') as HTMLSelectElement).value).toBe('UCSG');
     await usuario.click(screen.getByRole('button', { name: 'Ver todas las universidades' }));
 
@@ -937,7 +941,7 @@ describe('URL compartible y retorno tras el inicio de sesión', () => {
     expect(ubicacionActual()).toBe('/ingresar?destino=%2Fcatalogo%3Funiversidad%3DUG');
     await ingresar();
 
-    expect(await screen.findByText('No hay eventos próximos de UG.')).toBeTruthy();
+    expect(await screen.findByText('No hay eventos próximos de UG')).toBeTruthy();
     expect(ubicacionActual()).toBe('/catalogo?universidad=UG');
   });
 
@@ -983,5 +987,119 @@ describe('URL compartible y retorno tras el inicio de sesión', () => {
       if (original) Object.defineProperty(window.navigator, 'clipboard', original);
       else delete (window.navigator as { clipboard?: unknown }).clipboard;
     }
+  });
+});
+
+describe('Sistema_Visual en las pantallas del estudiante (tarea 12.2)', () => {
+  it('R14.3 mientras llega el catálogo muestra esqueletos de tarjetas y lo anuncia una vez; luego, las tarjetas', async () => {
+    let responder!: (r: Response) => void;
+    const pendiente = new Promise<Response>((resolve) => {
+      responder = resolve;
+    });
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/eventos': () => pendiente,
+    });
+    renderizarApp('/catalogo', { fetch, token: 'tok' });
+
+    expect((await screen.findByText('Cargando eventos…')).getAttribute('role')).toBe('status');
+    expect(document.querySelectorAll('.tarjeta-esqueleto').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: EVENTO_PUBLICO.titulo })).toBeNull();
+
+    responder(respuestaJson(200, { eventos: [EVENTO_PUBLICO] }));
+    expect(await screen.findByRole('link', { name: EVENTO_PUBLICO.titulo })).toBeTruthy();
+    expect(document.querySelectorAll('.tarjeta-esqueleto')).toHaveLength(0);
+  });
+
+  it('R14.4 un catálogo sin eventos explica por qué está vacío', async () => {
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/eventos': () => respuestaJson(200, { eventos: [] }),
+    });
+    renderizarApp('/catalogo', { fetch, token: 'tok' });
+
+    const vacio = await screen.findByRole('region', { name: 'Todavía no hay eventos publicados' });
+    expect(within(vacio).getByText('Cuando un club publique un taller, aparecerá aquí.')).toBeTruthy();
+  });
+
+  it('R14.5 si el catálogo falla muestra el error y Reintentar vuelve a pedirlo', async () => {
+    const usuario = userEvent.setup();
+    let n = 0;
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/eventos': () =>
+        n++ === 0
+          ? respuestaJson(500, { codigo: 'ERROR_INTERNO', mensaje: 'Ocurrió un error inesperado.', idSolicitud: 'id-500' })
+          : respuestaJson(200, { eventos: [EVENTO_PUBLICO] }),
+    });
+    renderizarApp('/catalogo', { fetch, token: 'tok' });
+
+    const aviso = await screen.findByRole('alert');
+    expect(aviso.textContent).toMatch(/Ocurrió un error inesperado/);
+    await usuario.click(within(aviso).getByRole('button', { name: 'Reintentar' }));
+
+    expect(await screen.findByRole('link', { name: EVENTO_PUBLICO.titulo })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('R14.2 R4.5 la tarjeta nombra la universidad en texto, muestra al club y marca los datos de demostración', async () => {
+    renderizarApp('/catalogo', { fetch: fetchConCuenta(ESTUDIANTE_UG), token: 'tok' });
+
+    const tarjeta = (await screen.findByRole('link', { name: EVENTO_PUBLICO.titulo })).closest('li') as HTMLElement;
+    const universidad = within(tarjeta).getByText('ESPOL');
+    expect(universidad.className).toContain('ui-univ-espol');
+    expect(within(tarjeta).getByText('Club de Robótica Ficticio')).toBeTruthy();
+    expect(within(tarjeta).getByText('Demo')).toBeTruthy();
+  });
+
+  it('R7.7 R14.7 con NO_PUEDE_RESERVAR la ficha destaca el motivo en un bloque y deja el botón Reservar visible', async () => {
+    const restringido: EventoApi = {
+      ...EVENTO_PUBLICO,
+      politica: 'SOLO_PROPIA',
+      elegibilidad: { estado: 'NO_PUEDE_RESERVAR', motivo: 'SOLO_UNIVERSIDAD_ANFITRIONA', texto: 'Solo para estudiantes de ESPOL.', tipo: 'EXTERNA', disponibles: 0 },
+    };
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      [`GET /api/eventos/${restringido.id}`]: () => respuestaJson(200, { evento: restringido }),
+    });
+    renderizarApp(`/eventos/${restringido.id}`, { fetch, token: 'tok' });
+
+    const bloque = (await screen.findByText('No puedes reservar.')).closest('.elegibilidad') as HTMLElement;
+    expect(bloque.className).toContain('elegibilidad-destacada');
+    expect(bloque.textContent).toBe('No puedes reservar. Solo para estudiantes de ESPOL.');
+    expect(screen.getByRole('button', { name: 'Reservar' })).toBeTruthy();
+  });
+
+  it('R14.6 R10.3 la confirmación de la reserva ofrece ver Mis reservas sin salir de la ficha', async () => {
+    const usuario = userEvent.setup();
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      [`GET /api/eventos/${EVENTO_PUBLICO.id}`]: () => respuestaJson(200, { evento: EVENTO_PUBLICO }),
+      [`POST /api/eventos/${EVENTO_PUBLICO.id}/reservas`]: () =>
+        respuestaJson(201, {
+          reserva: { eventoId: EVENTO_PUBLICO.id, tipo: 'EXTERNA', creadaEn: '2029-12-01T12:00:00.000Z' },
+          evento: { id: EVENTO_PUBLICO.id, titulo: EVENTO_PUBLICO.titulo, inicio: EVENTO_PUBLICO.inicio, fin: EVENTO_PUBLICO.fin, modalidad: 'PRESENCIAL', universidadAnfitriona: 'ESPOL' },
+          sede: EVENTO_PUBLICO.sede,
+          instrucciones: EVENTO_PUBLICO.instrucciones,
+        }),
+    });
+    renderizarApp(`/eventos/${EVENTO_PUBLICO.id}`, { fetch, token: 'tok' });
+
+    await usuario.click(await screen.findByRole('button', { name: 'Reservar' }));
+
+    const confirmacion = await screen.findByRole('status', { name: '¡Reserva confirmada!' });
+    expect(within(confirmacion).getByRole('link', { name: 'Ver mis reservas' }).getAttribute('href')).toBe('/mis-reservas');
+    expect(ubicacionActual()).toBe(`/eventos/${EVENTO_PUBLICO.id}`);
+  });
+
+  it('R14.4 sin reservas, Mis reservas es un estado vacío con la acción de explorar el catálogo', async () => {
+    const fetch = crearFetchFalso({
+      'GET /api/yo': () => respuestaJson(200, ESTUDIANTE_UG),
+      'GET /api/yo/reservas': () => respuestaJson(200, { reservas: [] }),
+    });
+    renderizarApp('/mis-reservas', { fetch, token: 'tok' });
+
+    const vacio = await screen.findByRole('region', { name: 'Aún no tienes reservas' });
+    expect(within(vacio).getByRole('link', { name: 'Explorar el catálogo' }).getAttribute('href')).toBe('/catalogo');
   });
 });

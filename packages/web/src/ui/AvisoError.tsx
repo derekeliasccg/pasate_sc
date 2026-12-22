@@ -5,6 +5,8 @@ import { Boton } from './Boton';
 import { Icono } from './Icono';
 
 export interface AvisoErrorProps {
+  /** Permite que un control lo cite con ria-describedby. */
+  id?: string;
   mensaje: string;
   /** Si se pasa, muestra el botón "Reintentar". */
   alReintentar?: () => void;
@@ -14,9 +16,9 @@ export interface AvisoErrorProps {
   children?: ReactNode;
 }
 
-export function AvisoError({ mensaje, alReintentar, idSolicitud, children }: AvisoErrorProps) {
+export function AvisoError({ id, mensaje, alReintentar, idSolicitud, children }: AvisoErrorProps) {
   return (
-    <div className="ui-aviso-error" role="alert">
+    <div id={id} className="ui-aviso-error" role="alert">
       <Icono nombre="alerta" />
       <div className="ui-aviso-error-cuerpo">
         <p className="ui-aviso-error-mensaje">{mensaje}</p>

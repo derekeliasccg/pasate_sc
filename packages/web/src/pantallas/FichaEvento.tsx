@@ -9,15 +9,16 @@
 // - El Enlace_Acceso aparece solo si la API lo envía (Req. 7.10).
 // - La ficha tiene URL propia, se abre directamente y se puede copiar con "Copiar enlace" (Req. 7.11).
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { MOTIVOS, type Motivo } from '@pasate/core';
 import type { ErrorCliente } from '../api/http';
 import type { ElegibilidadApi, EventoApi, ReservaCreadaApi } from '../api/tipos';
+import { Cargando } from '../componentes/Cargando';
 import { CopiarEnlace } from '../componentes/CopiarEnlace';
 import { EtiquetaElegibilidad } from '../componentes/EtiquetaElegibilidad';
-import { Cargando } from '../componentes/Cargando';
-import { AvisoError } from '../ui';
-import { cuposVisibles, fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoPolitica, textoSede } from '../formato';
+import { LineaClub } from '../componentes/LineaClub';
+import { Aviso, AvisoError, Boton, claseBoton, Icono } from '../ui';
+import { cuposVisibles, fechaYHoras, TEXTO_MODALIDAD, textoPolitica, textoSede } from '../formato';
 import { useCuenta, useServicios, useSesion } from '../sesion/Sesion';
 
 const esMotivo = (codigo: string): codigo is Motivo => (MOTIVOS as readonly string[]).includes(codigo);
@@ -114,32 +115,101 @@ export function FichaEvento() {
 
   if (ficha === null) {
     if (errorCarga === null) return <Cargando texto="Cargando evento…" />;
-    if (errorCarga.estado === 404) return <AvisoError mensaje="Este evento no existe." />;
+    if (errorCarga.estado === 404) {
+      return (
+        <div className="pantalla">
+          <AvisoError mensaje="Este evento no existe." />
+          <Link to="/catalogo" className={claseBoton('secundario')}>
+            Volver al catálogo
+          </Link>
+        </div>
+      );
+    }
     return <AvisoError mensaje={errorCarga.mensaje} alReintentar={() => void cargar()} />;
   }
 
   const e = ficha;
   const elegibilidad = elegibilidadLocal ?? e.elegibilidad;
   return (
-    <article className="ficha">
-      <h1>
-        {e.titulo}
-        {e.esDemo && <span className="insignia">Demo</span>}
-      </h1>
-      <p className="meta">
-        {e.universidadAnfitriona} · {nombreClub(e)}
-      </p>
-      <CopiarEnlace ruta={`/eventos/${encodeURIComponent(e.id)}`} />
-      <p>{e.descripcion}</p>
+    <article className="ficha pantalla">
+      <Link to="/catalogo" className="ficha-volver">
+        ← Volver al catálogo
+      </Link>
+      <header className="ficha-cabecera">
+        <LineaClub evento={e} />
+        <h1>{e.titulo}</h1>
+        <p className="ficha-cuando">
+          <Icono nombre="catalogo" tamano={20} /> {fechaYHoras(e.inicio, e.fin)} (hora de Guayaquil)
+        </p>
+      </header>
 
+      <div className="acciones ficha-reserva">
+        <EtiquetaElegibilidad elegibilidad={elegibilidad} id={idElegibilidad} destacada />
+        {cuenta.rol === 'ESTUDIANTE' && !confirmacion && (
+          <Boton
+            bloque
+            cargando={reservando}
+            onClick={() => void reservar()}
+            disabled={elegibilidad.estado === 'YA_RESERVADO'}
+            aria-describedby={errorReserva ? `${idElegibilidad} ${idErrorReserva}` : idElegibilidad}
+          >
+            {reservando ? 'Reservando…' : 'Reservar'}
+          </Boton>
+        )}
+        {errorReserva && <AvisoError id={idErrorReserva} mensaje={errorReserva.mensaje} />}
+      </div>
+
+      {confirmacion && (
+        <Aviso tono="exito" titulo="¡Reserva confirmada!" className="ficha-confirmacion">
+          <p>Tu cupo en «{confirmacion.evento.titulo}» está reservado.</p>
+          <dl className="datos">
+            {confirmacion.sede && (
+              <>
+                <dt>Sede</dt>
+                <dd>{textoSede(confirmacion.sede)}</dd>
+              </>
+            )}
+            {confirmacion.instrucciones !== '' && (
+              <>
+                <dt>Instrucciones para visitantes</dt>
+                <dd className="texto-largo">{confirmacion.instrucciones}</dd>
+              </>
+            )}
+            {confirmacion.enlaceAcceso && (
+              <>
+                <dt>Enlace de acceso</dt>
+                <dd>
+                  <a href={confirmacion.enlaceAcceso} target="_blank" rel="noopener noreferrer">
+                    {confirmacion.enlaceAcceso}
+                  </a>
+                </dd>
+              </>
+            )}
+          </dl>
+          <div className="aviso-acciones">
+            <Link to="/mis-reservas" className={claseBoton('secundario')}>
+              Ver mis reservas
+            </Link>
+          </div>
+        </Aviso>
+      )}
+
+      {errorActualizacion && (
+        <AvisoError
+          mensaje={`No pudimos actualizar los cupos disponibles; los datos pueden estar desactualizados. ${errorActualizacion.mensaje}`}
+          alReintentar={() => void actualizar()}
+        />
+      )}
+
+      <p className="ficha-descripcion">{e.descripcion}</p>
+
+      <h2>Detalles</h2>
       <dl className="datos">
         <dt>Facilitador</dt>
         <dd>
           {e.facilitador.nombre}
           {e.facilitador.resena !== '' && <span className="resena">{e.facilitador.resena}</span>}
         </dd>
-        <dt>Fecha y hora</dt>
-        <dd>{fechaYHoras(e.inicio, e.fin)} (hora de Guayaquil)</dd>
         <dt>Modalidad</dt>
         <dd>{TEXTO_MODALIDAD[e.modalidad]}</dd>
         {e.sede && (
@@ -189,62 +259,7 @@ export function FichaEvento() {
         ))}
       </dl>
 
-      {errorActualizacion && (
-        <AvisoError
-          mensaje={`No pudimos actualizar los cupos disponibles; los datos pueden estar desactualizados. ${errorActualizacion.mensaje}`}
-          alReintentar={() => void actualizar()}
-        />
-      )}
-
-      <div className="acciones">
-        <EtiquetaElegibilidad elegibilidad={elegibilidad} id={idElegibilidad} />
-        {cuenta.rol === 'ESTUDIANTE' && !confirmacion && (
-          <button
-            type="button"
-            onClick={() => void reservar()}
-            disabled={reservando || elegibilidad.estado === 'YA_RESERVADO'}
-            aria-describedby={errorReserva ? `${idElegibilidad} ${idErrorReserva}` : idElegibilidad}
-          >
-            {reservando ? 'Reservando…' : 'Reservar'}
-          </button>
-        )}
-        {errorReserva && (
-          <p id={idErrorReserva} className="aviso aviso-error" role="alert">
-            {errorReserva.mensaje}
-          </p>
-        )}
-      </div>
-
-      {confirmacion && (
-        <section className="aviso aviso-exito" role="status" aria-labelledby="titulo-confirmacion">
-          <h2 id="titulo-confirmacion">¡Reserva confirmada!</h2>
-          <p>Tu cupo en «{confirmacion.evento.titulo}» está reservado.</p>
-          <dl className="datos">
-            {confirmacion.sede && (
-              <>
-                <dt>Sede</dt>
-                <dd>{textoSede(confirmacion.sede)}</dd>
-              </>
-            )}
-            {confirmacion.instrucciones !== '' && (
-              <>
-                <dt>Instrucciones para visitantes</dt>
-                <dd className="texto-largo">{confirmacion.instrucciones}</dd>
-              </>
-            )}
-            {confirmacion.enlaceAcceso && (
-              <>
-                <dt>Enlace de acceso</dt>
-                <dd>
-                  <a href={confirmacion.enlaceAcceso} target="_blank" rel="noopener noreferrer">
-                    {confirmacion.enlaceAcceso}
-                  </a>
-                </dd>
-              </>
-            )}
-          </dl>
-        </section>
-      )}
+      <CopiarEnlace ruta={`/eventos/${encodeURIComponent(e.id)}`} />
     </article>
   );
 }

@@ -81,7 +81,7 @@ describe('Mi perfil', () => {
     await usuario.type(campo, 'otro{Enter}');
     expect(await screen.findByText('Puedes indicar hasta 5 intereses.')).toBeTruthy();
     expect(campo.getAttribute('aria-invalid')).toBe('true');
-    expect(campo.getAttribute('aria-describedby')).toContain('error-intereses');
+    expect(campo.getAttribute('aria-describedby')).toContain('nuevo-interes-error');
     expect(within(lista).getAllByRole('listitem')).toHaveLength(5);
 
     // Quitar uno con Enter devuelve el foco al campo.
@@ -159,7 +159,7 @@ describe('Mi perfil', () => {
     await usuario.type(carrera, 'X');
     await usuario.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
-    const error = await screen.findByText(/carrera/i, { selector: 'p.error-campo' });
+    const error = await screen.findByText(/carrera/i, { selector: 'p.ui-campo-error' });
     expect(carrera.getAttribute('aria-invalid')).toBe('true');
     expect(carrera.getAttribute('aria-describedby')).toBe(error.id);
     expect(screen.queryByText('Perfil guardado.')).toBeNull();

@@ -52,11 +52,20 @@ const PRESENTACION = {
  * "Puedes reservar", "Ya reservaste" o "No puedes reservar." seguido del texto del
  * Motivo_Restriccion que envía la API. `id` permite asociarla al botón con `aria-describedby`.
  */
-export function EtiquetaElegibilidad({ elegibilidad, id }: { elegibilidad: ElegibilidadApi; id?: string }) {
+export function EtiquetaElegibilidad({
+  elegibilidad,
+  id,
+  destacada = false,
+}: {
+  elegibilidad: ElegibilidadApi;
+  id?: string;
+  /** Bloque a todo el ancho, con el motivo en su propia línea (ficha del evento). */
+  destacada?: boolean;
+}) {
   const { titulo, clase, Icono } = PRESENTACION[elegibilidad.estado];
   const detalle = elegibilidad.estado === 'NO_PUEDE_RESERVAR' ? elegibilidad.texto : undefined;
   return (
-    <p id={id} className={`elegibilidad ${clase}`} data-estado={elegibilidad.estado}>
+    <p id={id} className={`elegibilidad ${clase}${destacada ? ' elegibilidad-destacada' : ''}`} data-estado={elegibilidad.estado}>
       <Icono />
       <span>
         <strong>{titulo}</strong>

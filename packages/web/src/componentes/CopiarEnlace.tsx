@@ -1,8 +1,9 @@
 // Botón "Copiar enlace" de la URL propia de una pantalla (Req. 7.11). Usa el portapapeles si el
 // navegador lo ofrece; si no está disponible o falla, muestra el enlace en un campo de solo
 // lectura, ya seleccionado, para copiarlo a mano.
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useHref } from 'react-router';
+import { Boton, Campo } from '../ui';
 
 type Estado = 'inicial' | 'copiado' | 'manual';
 
@@ -11,7 +12,6 @@ export function CopiarEnlace({ ruta }: { ruta: string }) {
   const url = new URL(href, window.location.origin).toString();
   const [estado, setEstado] = useState<Estado>('inicial');
   const campo = useRef<HTMLInputElement>(null);
-  const idCampo = useId();
 
   useEffect(() => setEstado('inicial'), [url]);
   useEffect(() => {
@@ -34,17 +34,28 @@ export function CopiarEnlace({ ruta }: { ruta: string }) {
 
   return (
     <div className="copiar-enlace">
-      <button type="button" className="boton-secundario" onClick={() => void copiar()}>
+      <Boton variante="secundario" onClick={() => void copiar()}>
         Copiar enlace
-      </button>
-      <p role="status" className="ayuda">
+      </Boton>
+      <p role="status" className="copiar-enlace-estado">
         {estado === 'copiado' ? 'Enlace copiado.' : ''}
       </p>
       {estado === 'manual' && (
-        <div className="campo">
-          <label htmlFor={idCampo}>No pudimos copiar el enlace. Cópialo desde aquí:</label>
-          <input id={idCampo} ref={campo} type="url" readOnly value={url} onFocus={(ev) => ev.currentTarget.select()} />
-        </div>
+        <Campo
+          etiqueta="No pudimos copiar el enlace. Cópialo desde aquí:"
+          className="copiar-enlace-campo"
+          control={(props) => (
+            <input
+              {...props}
+              ref={campo}
+              className="ui-campo-control"
+              type="url"
+              readOnly
+              value={url}
+              onFocus={(ev) => ev.currentTarget.select()}
+            />
+          )}
+        />
       )}
     </div>
   );

@@ -8,7 +8,7 @@
 //   muestra cada error junto a su campo, también los `campos` de la Respuesta_Error (Req. 3.7, 15.3).
 // - Tras guardar, confirma en la misma pantalla y refresca la Sesion para que la cabecera muestre el
 //   nombre nuevo; si quedan carrera y semestre, retira el aviso de perfil pendiente del registro.
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   claveInteres,
   MAX_INTERESES,
@@ -22,8 +22,8 @@ import {
 import type { ErrorCliente, Resultado } from '../api/http';
 import type { CuentaApi } from '../api/tipos';
 import { Cargando } from '../componentes/Cargando';
-import { AvisoError } from '../ui';
 import { useServicios, useSesion } from '../sesion/Sesion';
+import { AvatarIniciales, Aviso, AvisoError, Boton, Campo, EtiquetaUniversidad, Insignia } from '../ui';
 
 const TEXTO_ROL: Readonly<Record<Rol, string>> = {
   ESTUDIANTE: 'Estudiante',
@@ -71,28 +71,6 @@ function aCuerpo(f: Formulario, cuenta: CuentaApi): Record<string, unknown> {
   return cuerpo;
 }
 
-const idError = (campo: string) => `error-${campo}`;
-
-/** Atributos que asocian un control con su ayuda y su error (Req. 15.3). */
-interface PropsAccesibles {
-  'aria-invalid'?: true;
-  'aria-describedby'?: string;
-}
-
-function Campo({ id, etiqueta, error, children }: { id: string; etiqueta: string; error?: string; children: ReactNode }) {
-  return (
-    <div className="campo">
-      <label htmlFor={id}>{etiqueta}</label>
-      {children}
-      {error && (
-        <p id={idError(id)} className="error-campo">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
 export function MiPerfil() {
   const { api } = useServicios();
   const [r, setR] = useState<Resultado<CuentaApi> | null>(null);
@@ -113,7 +91,7 @@ export function MiPerfil() {
   }, [cargar]);
 
   return (
-    <section>
+    <section className="pantalla">
       <h1>Mi perfil</h1>
       {r === null && <Cargando texto="Cargando tu perfil…" />}
       {r && !r.ok && <AvisoError mensaje={r.error.mensaje} alReintentar={() => void cargar()} />}
@@ -122,14 +100,14 @@ export function MiPerfil() {
   );
 }
 
-type Aviso = { tipo: 'guardado' } | { tipo: 'campos' } | { tipo: 'error'; mensaje: string };
+type AvisoPerfil = { tipo: 'guardado' } | { tipo: 'campos' } | { tipo: 'error'; mensaje: string };
 
 function ContenidoPerfil({ cuenta, alGuardar }: { cuenta: CuentaApi; alGuardar: (c: CuentaApi) => void }) {
   const { api } = useServicios();
   const { refrescarCuenta, descartarPerfilPendiente } = useSesion();
   const [f, setF] = useState<Formulario>(() => desdeCuenta(cuenta));
   const [errores, setErrores] = useState<ReadonlyMap<string, string>>(new Map());
-  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [aviso, setAviso] = useState<AvisoPerfil | null>(null);
   const [enviando, setEnviando] = useState(false);
   const esEstudiante = cuenta.rol === 'ESTUDIANTE';
 
@@ -144,13 +122,6 @@ function ContenidoPerfil({ cuenta, alGuardar }: { cuenta: CuentaApi; alGuardar: 
       else nuevo.set(campo, mensaje);
       return nuevo;
     });
-  const accesible = (campo: string, ...extra: string[]): PropsAccesibles => {
-    const descripciones = [...extra, ...(errores.has(campo) ? [idError(campo)] : [])];
-    return {
-      ...(errores.has(campo) ? { 'aria-invalid': true as const } : {}),
-      ...(descripciones.length > 0 ? { 'aria-describedby': descripciones.join(' ') } : {}),
-    };
-  };
 
   function mostrarError(error: ErrorCliente) {
     const campos = (error.campos ?? []).filter((c) => CAMPOS.has(c.campo));
@@ -192,13 +163,23 @@ function ContenidoPerfil({ cuenta, alGuardar }: { cuenta: CuentaApi; alGuardar: 
     if (!enviando) void enviar();
   }
 
+  const nombreCompleto = `${cuenta.nombre} ${cuenta.apellido}`.trim();
   return (
     <>
+      <div className="perfil-cabecera">
+        <AvatarIniciales nombre={nombreCompleto} universidad={cuenta.universidad} tamano="lg" decorativo />
+        <p className="perfil-nombre">
+          {nombreCompleto} {cuenta.esDemo && <Insignia />}
+        </p>
+      </div>
+
       <dl className="datos" aria-label="Datos de tu cuenta (solo lectura)">
         <dt>Correo</dt>
         <dd>{cuenta.correo}</dd>
         <dt>Universidad</dt>
-        <dd>{cuenta.universidad}</dd>
+        <dd>
+          <EtiquetaUniversidad universidad={cuenta.universidad} />
+        </dd>
         <dt>Rol</dt>
         <dd>{TEXTO_ROL[cuenta.rol]}</dd>
         {!esEstudiante && (
@@ -208,47 +189,49 @@ function ContenidoPerfil({ cuenta, alGuardar }: { cuenta: CuentaApi; alGuardar: 
           </>
         )}
       </dl>
-      <p className="ayuda">El correo, la universidad, el rol{esEstudiante ? '' : ' y el club'} no se pueden cambiar.</p>
+      <p className="ayuda-pantalla">El correo, la universidad, el rol{esEstudiante ? '' : ' y el club'} no se pueden cambiar.</p>
 
       <form onSubmit={alEnviar} noValidate className="formulario" aria-label="Editar mi perfil">
-        <Campo id="nombre" etiqueta="Nombre" error={errores.get('nombre')}>
-          <input
-            id="nombre"
-            autoComplete="given-name"
-            maxLength={60}
-            value={f.nombre}
-            onChange={(e) => cambiar('nombre', e.target.value)}
-            {...accesible('nombre')}
-          />
-        </Campo>
-        <Campo id="apellido" etiqueta="Apellido" error={errores.get('apellido')}>
-          <input
-            id="apellido"
-            autoComplete="family-name"
-            maxLength={60}
-            value={f.apellido}
-            onChange={(e) => cambiar('apellido', e.target.value)}
-            {...accesible('apellido')}
-          />
-        </Campo>
+        <Campo
+          etiqueta="Nombre"
+          id="nombre"
+          autoComplete="given-name"
+          maxLength={60}
+          value={f.nombre}
+          onChange={(e) => cambiar('nombre', e.target.value)}
+          error={errores.get('nombre')}
+        />
+        <Campo
+          etiqueta="Apellido"
+          id="apellido"
+          autoComplete="family-name"
+          maxLength={60}
+          value={f.apellido}
+          onChange={(e) => cambiar('apellido', e.target.value)}
+          error={errores.get('apellido')}
+        />
         {esEstudiante && (
           <>
-            <Campo id="carrera" etiqueta="Carrera" error={errores.get('carrera')}>
-              <input id="carrera" maxLength={80} value={f.carrera} onChange={(e) => cambiar('carrera', e.target.value)} {...accesible('carrera')} />
-            </Campo>
-            <Campo id="semestre" etiqueta="Semestre (1 a 12)" error={errores.get('semestre')}>
-              <input
-                id="semestre"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={12}
-                step={1}
-                value={f.semestre}
-                onChange={(e) => cambiar('semestre', e.target.value)}
-                {...accesible('semestre')}
-              />
-            </Campo>
+            <Campo
+              etiqueta="Carrera"
+              id="carrera"
+              maxLength={80}
+              value={f.carrera}
+              onChange={(e) => cambiar('carrera', e.target.value)}
+              error={errores.get('carrera')}
+            />
+            <Campo
+              etiqueta="Semestre (1 a 12)"
+              id="semestre"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={12}
+              step={1}
+              value={f.semestre}
+              onChange={(e) => cambiar('semestre', e.target.value)}
+              error={errores.get('semestre')}
+            />
             <EditorIntereses
               intereses={f.intereses}
               error={errores.get('intereses')}
@@ -257,44 +240,40 @@ function ContenidoPerfil({ cuenta, alGuardar }: { cuenta: CuentaApi; alGuardar: 
                 ponerError('intereses', null);
               }}
               alError={(mensaje) => ponerError('intereses', mensaje)}
-              accesible={accesible}
             />
-            <Campo id="presentacion" etiqueta="Presentación breve" error={errores.get('presentacion')}>
-              <textarea
-                id="presentacion"
-                rows={4}
-                maxLength={MAX_LONGITUD_PRESENTACION}
-                value={f.presentacion}
-                onChange={(e) => cambiar('presentacion', e.target.value)}
-                {...accesible('presentacion', 'contador-presentacion')}
-              />
-              <p id="contador-presentacion" className="ayuda">
-                {f.presentacion.length} de {MAX_LONGITUD_PRESENTACION} caracteres
-              </p>
-            </Campo>
+            <Campo
+              etiqueta="Presentación breve"
+              id="presentacion"
+              error={errores.get('presentacion')}
+              control={(props) => (
+                <>
+                  <textarea
+                    {...props}
+                    className="ui-campo-control"
+                    aria-describedby={[props['aria-describedby'], 'contador-presentacion'].filter(Boolean).join(' ')}
+                    rows={4}
+                    maxLength={MAX_LONGITUD_PRESENTACION}
+                    value={f.presentacion}
+                    onChange={(e) => cambiar('presentacion', e.target.value)}
+                  />
+                  <p id="contador-presentacion" className="ui-campo-ayuda">
+                    {f.presentacion.length} de {MAX_LONGITUD_PRESENTACION} caracteres
+                  </p>
+                </>
+              )}
+            />
           </>
         )}
-        {aviso?.tipo === 'campos' && (
-          <p className="aviso aviso-error" role="alert">
-            Revisa los campos marcados.
-          </p>
-        )}
-        {aviso?.tipo === 'error' && (
-          <div className="aviso aviso-error" role="alert">
-            <p>{aviso.mensaje}</p>
-            <button type="button" onClick={() => void enviar()} disabled={enviando}>
-              Reintentar
-            </button>
-          </div>
-        )}
+        {aviso?.tipo === 'campos' && <AvisoError mensaje="Revisa los campos marcados." />}
+        {aviso?.tipo === 'error' && <AvisoError mensaje={aviso.mensaje} alReintentar={enviando ? undefined : () => void enviar()} />}
         {aviso?.tipo === 'guardado' && (
-          <p className="aviso aviso-exito" role="status">
-            Perfil guardado.
-          </p>
+          <Aviso tono="exito">
+            <p>Perfil guardado.</p>
+          </Aviso>
         )}
-        <button type="submit" disabled={enviando}>
+        <Boton type="submit" bloque cargando={enviando}>
           {enviando ? 'Guardando…' : 'Guardar cambios'}
-        </button>
+        </Boton>
       </form>
     </>
   );
@@ -310,13 +289,11 @@ function EditorIntereses({
   error,
   alCambiar,
   alError,
-  accesible,
 }: {
   intereses: string[];
   error?: string;
   alCambiar: (lista: string[]) => void;
   alError: (mensaje: string) => void;
-  accesible: (campo: string, ...extra: string[]) => PropsAccesibles;
 }) {
   const [nuevo, setNuevo] = useState('');
   const entrada = useRef<HTMLInputElement>(null);
@@ -345,47 +322,46 @@ function EditorIntereses({
   }
 
   return (
-    <div className="campo">
-      <label htmlFor="nuevo-interes">Intereses</label>
-      <p id="ayuda-intereses" className="ayuda">
-        Hasta {MAX_INTERESES} intereses de 1 a {MAX_LONGITUD_INTERES} caracteres. Escribe uno y pulsa Enter o Agregar.
-      </p>
-      {intereses.length > 0 ? (
-        <ul className="lista-intereses" aria-label="Tus intereses">
-          {intereses.map((interes, i) => (
-            <li key={`${i}-${interes}`} className="interes">
-              <span>{interes}</span>
-              <button type="button" className="boton-secundario" onClick={() => quitar(i)} aria-label={`Quitar ${interes}`}>
-                Quitar
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="ayuda">Aún no agregas intereses.</p>
+    <Campo
+      etiqueta="Intereses"
+      id="nuevo-interes"
+      ayuda={`Hasta ${MAX_INTERESES} intereses de 1 a ${MAX_LONGITUD_INTERES} caracteres. Escribe uno y pulsa Enter o Agregar.`}
+      error={error}
+      control={(props) => (
+        <>
+          {intereses.length > 0 ? (
+            <ul className="lista-intereses" aria-label="Tus intereses">
+              {intereses.map((interes, i) => (
+                <li key={`${i}-${interes}`} className="interes">
+                  <span>{interes}</span>
+                  <Boton variante="fantasma" onClick={() => quitar(i)} aria-label={`Quitar ${interes}`}>
+                    Quitar
+                  </Boton>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="ui-campo-ayuda">Aún no agregas intereses.</p>
+          )}
+          <div className="fila-agregar">
+            <input
+              {...props}
+              ref={entrada}
+              className="ui-campo-control"
+              maxLength={MAX_LONGITUD_INTERES}
+              value={nuevo}
+              onChange={(e) => setNuevo(e.target.value)}
+              onKeyDown={alTeclear}
+            />
+            <Boton variante="secundario" onClick={agregar}>
+              Agregar
+            </Boton>
+          </div>
+          <p className="ui-campo-ayuda" aria-live="polite">
+            {intereses.length} de {MAX_INTERESES} intereses
+          </p>
+        </>
       )}
-      <div className="fila-agregar">
-        <input
-          id="nuevo-interes"
-          ref={entrada}
-          maxLength={MAX_LONGITUD_INTERES}
-          value={nuevo}
-          onChange={(e) => setNuevo(e.target.value)}
-          onKeyDown={alTeclear}
-          {...accesible('intereses', 'ayuda-intereses')}
-        />
-        <button type="button" onClick={agregar}>
-          Agregar
-        </button>
-      </div>
-      <p className="ayuda" aria-live="polite">
-        {intereses.length} de {MAX_INTERESES} intereses
-      </p>
-      {error && (
-        <p id={idError('intereses')} className="error-campo">
-          {error}
-        </p>
-      )}
-    </div>
+    />
   );
 }

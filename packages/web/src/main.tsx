@@ -11,6 +11,7 @@ import './estilos/base.css';
 import './estilos/logo.css';
 import './estilos/componentes.css';
 import './estilos/marco.css';
+import './estilos/pantallas.css';
 import './estilos.css';
 
 const raiz = document.getElementById('raiz');

@@ -11,10 +11,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { Resultado } from '../api/http';
 import type { MiReservaApi } from '../api/tipos';
-import { Cargando } from '../componentes/Cargando';
-import { AvisoError } from '../ui';
-import { fechaYHoras, nombreClub, TEXTO_MODALIDAD, textoSede } from '../formato';
+import { EsqueletoTarjetas } from '../componentes/EsqueletoTarjetas';
+import { LineaClub } from '../componentes/LineaClub';
+import { fechaYHoras, TEXTO_MODALIDAD, textoSede } from '../formato';
 import { esperarConTemporizador, useServicios, useSesion } from '../sesion/Sesion';
+import { Aviso, AvisoError, Boton, claseBoton, Etiqueta, EstadoVacio, Tarjeta } from '../ui';
 
 /** Esperas antes de cada reconsulta cuando falta una reserva reciente (3 reconsultas como máximo). */
 export const ESPERAS_RECONSULTA_MS: readonly number[] = [500, 1000, 2000];
@@ -65,23 +66,27 @@ export function MisReservas() {
   }, [cargar]);
 
   return (
-    <section>
+    <section className="pantalla">
       <h1>Mis reservas</h1>
-      {r === null && <Cargando texto="Cargando tus reservas…" />}
+      <p className="pantalla-lema">Aquí tienes cómo llegar a cada taller que reservaste.</p>
+      {r === null && <EsqueletoTarjetas etiqueta="Cargando tus reservas…" cantidad={3} />}
       {r && !r.ok && <AvisoError mensaje={r.error.mensaje} alReintentar={() => void cargar()} />}
       {r?.ok && desfase && (
-        <div className="aviso" role="status">
+        <Aviso tono="aviso">
           <p>Tu reserva reciente puede tardar unos segundos en aparecer.</p>
-          <button type="button" onClick={() => void cargar()}>
-            Actualizar
-          </button>
-        </div>
+          <div className="aviso-acciones">
+            <Boton variante="secundario" onClick={() => void cargar()}>
+              Actualizar
+            </Boton>
+          </div>
+        </Aviso>
       )}
       {r?.ok && !desfase && r.datos.reservas.length === 0 && (
-        <div className="aviso">
-          <p>Aún no tienes reservas.</p>
-          <Link to="/catalogo">Explorar el catálogo</Link>
-        </div>
+        <EstadoVacio icono="reservas" titulo="Aún no tienes reservas" descripcion="Cuando reserves un taller aparecerá aquí con su sede y sus instrucciones.">
+          <Link to="/catalogo" className={claseBoton()}>
+            Explorar el catálogo
+          </Link>
+        </EstadoVacio>
       )}
       {r?.ok && r.datos.reservas.length > 0 && (
         <ul className="lista-tarjetas">
@@ -96,14 +101,11 @@ export function MisReservas() {
 
 function TarjetaReserva({ reserva: x }: { reserva: MiReservaApi }) {
   return (
-    <li className="tarjeta">
-      <h2>
+    <Tarjeta como="li" className="tarjeta-reserva">
+      <LineaClub evento={x} />
+      <h2 className="tarjeta-reserva-titulo">
         <Link to={`/eventos/${encodeURIComponent(x.eventoId)}`}>{x.titulo}</Link>
-        {x.esDemo && <span className="insignia">Demo</span>}
       </h2>
-      <p className="meta">
-        {x.universidadAnfitriona} · {nombreClub(x)}
-      </p>
       <dl className="datos">
         <dt>Fecha y hora</dt>
         <dd>{fechaYHoras(x.inicio, x.fin)} (hora de Guayaquil)</dd>
@@ -132,8 +134,16 @@ function TarjetaReserva({ reserva: x }: { reserva: MiReservaApi }) {
           </>
         )}
         <dt>Asistencia</dt>
-        <dd>{x.asistencia ? 'Asistencia registrada' : 'Pendiente'}</dd>
+        <dd>
+          {x.asistencia ? (
+            <Etiqueta tono="exito" icono="exito">
+              Asistencia registrada
+            </Etiqueta>
+          ) : (
+            <Etiqueta tono="neutra">Pendiente</Etiqueta>
+          )}
+        </dd>
       </dl>
-    </li>
+    </Tarjeta>
   );
 }
