@@ -1,0 +1,11 @@
+{
+  "app": "npx tsx bin/pasate.ts",
+  "watch": {
+    "include": ["bin/**", "lib/**"],
+    "exclude": ["test/**", "cdk.out/**", "node_modules/**"]
+  },
+  "context": {
+    "entorno": "demo",
+    "presupuestoUsd": 5
+  }
+}
