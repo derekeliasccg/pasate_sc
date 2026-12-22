@@ -1,17 +1,18 @@
 // Restablece los datos demo al estado inicial (Req. 4.11).
-// Uso: npm run reset:local   (requiere `npm run local:db` y PASATE_DEMO_PASSWORD)
-// Borra todo lo que hay en la tabla local (cuentas registradas, reservas, asistencias,
-// eventos y credenciales creadas después) y vuelve a cargar el seed con fechas nuevas.
-// Solo actúa sobre DynamoDB Local; `--destino aws` llega en la tarea 9.7.
+// Uso: npm run reset:local        (requiere `npm run local:db` y PASATE_DEMO_PASSWORD)
+//      npm run reset:aws [-- --si] (requiere `npm run deploy`, credenciales de AWS y PASATE_DEMO_PASSWORD)
+// Local: borra todo lo que hay en la tabla local y vuelve a cargar el seed con fechas nuevas.
+// AWS: muestra la cuenta, la tabla y el User Pool y pide confirmación (salvo `--si`); luego borra
+// de Cognito los usuarios que no son Cuentas_Demo, vacía la tabla y vuelve a sembrar.
+import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
+import { crearClienteDocumento, crearClienteDynamo } from '@pasate/api/config';
+import { confirmar, prepararAws, tieneOpcionSi } from './lib/aws';
 import { ejecutar, leerContrasenaDemo, leerDestino } from './lib/cli';
 import { abrirTablaLocal } from './lib/local';
+import { restablecerAws } from './lib/seed-aws';
 import { restablecer } from './lib/seed-local';
 
-ejecutar(async () => {
-  const destino = leerDestino(process.argv.slice(2));
-  if (destino === 'aws') throw new Error('El reset con --destino aws no está implementado (tarea 9.7).');
-
-  const contrasena = leerContrasenaDemo();
+async function resetLocal(contrasena: string): Promise<void> {
   const { endpoint, tabla, doc, cerrar } = await abrirTablaLocal();
   try {
     const r = await restablecer(doc, tabla, { ahora: new Date(), contrasena });
@@ -22,4 +23,39 @@ ejecutar(async () => {
   } finally {
     cerrar();
   }
+}
+
+async function resetAws(argv: readonly string[], contrasena: string): Promise<void> {
+  const { salidas, cuenta } = await prepararAws({ argv });
+  console.log(
+    `Se borrarán los usuarios no demo del User Pool ${salidas.userPoolId} y todos los ítems de la tabla ` +
+      `${salidas.tableName} (cuenta ${cuenta}), y se volverá a cargar el seed.`,
+  );
+  if (!tieneOpcionSi(argv) && !(await confirmar('¿Restablecer los datos demo en AWS?'))) {
+    console.log('Cancelado: no se modificó nada.');
+    return;
+  }
+  const cognito = new CognitoIdentityProviderClient({ region: salidas.region });
+  const dynamo = crearClienteDynamo({ region: salidas.region, tabla: salidas.tableName });
+  try {
+    const r = await restablecerAws(
+      { cognito, doc: crearClienteDocumento(dynamo), userPoolId: salidas.userPoolId, tabla: salidas.tableName, log: console.log },
+      { ahora: new Date(), contrasena },
+    );
+    console.log(
+      `Datos demo restablecidos en AWS: ${r.usuariosBorrados} usuarios y ${r.borrados} ítems borrados; ` +
+        `${r.clubes} clubes, ${r.cuentas} cuentas, ${r.eventos} eventos y ${r.reservas} reservas demo cargados.`,
+    );
+  } finally {
+    cognito.destroy();
+    dynamo.destroy();
+  }
+}
+
+ejecutar(async () => {
+  const argv = process.argv.slice(2);
+  const destino = leerDestino(argv);
+  const contrasena = leerContrasenaDemo();
+  if (destino === 'aws') await resetAws(argv, contrasena);
+  else await resetLocal(contrasena);
 });

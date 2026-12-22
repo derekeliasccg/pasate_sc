@@ -4,6 +4,8 @@ node_modules/
 # Builds y artefactos
 dist/
 cdk.out/
+# Salidas de `cdk deploy --outputs-file` (ids y URLs de la cuenta desplegada)
+cdk-outputs.json
 coverage/
 *.tsbuildinfo
 

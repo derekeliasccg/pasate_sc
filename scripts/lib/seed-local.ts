@@ -40,19 +40,12 @@ export interface ResumenSeed {
   items: number;
 }
 
-/** Ítems del seed: clubes, cuentas, credenciales locales, eventos, reservas y contador de registros. */
-export async function itemsDelSeed(datos: DatosDemo, contrasena: string): Promise<Item[]> {
+/** Ítems de datos del seed, sin credenciales: clubes, cuentas, eventos, reservas y contador de registros. */
+export function itemsDeDatos(datos: DatosDemo): Array<Exclude<Item, ItemCredLocal>> {
   const inicioDe = new Map(datos.eventos.map((e) => [e.id, e.inicio]));
-  const credenciales = await Promise.all(
-    datos.cuentas.map(async (c) => {
-      const { hash, sal } = await hashearContrasena(contrasena);
-      return credLocalAItem(c.correo, c.sub, hash, sal, true);
-    }),
-  );
   return [
     ...datos.clubes.map(clubAItem),
     ...datos.cuentas.map(cuentaAItem),
-    ...credenciales,
     ...datos.eventos.map((e) => eventoAItem(e, { reservasInternas: e.reservasInternas, reservasExternas: e.reservasExternas })),
     ...datos.reservas.map((r) => {
       const inicio = inicioDe.get(r.eventoId);
@@ -64,7 +57,18 @@ export async function itemsDelSeed(datos: DatosDemo, contrasena: string): Promis
   ];
 }
 
-const claveTexto = (c: Clave) => `${c.PK}\u0000${c.SK}`;
+/** Ítems del seed local: los de {@link itemsDeDatos} más las credenciales de la Identidad_Local. */
+export async function itemsDelSeed(datos: DatosDemo, contrasena: string): Promise<Item[]> {
+  const credenciales = await Promise.all(
+    datos.cuentas.map(async (c) => {
+      const { hash, sal } = await hashearContrasena(contrasena);
+      return credLocalAItem(c.correo, c.sub, hash, sal, true);
+    }),
+  );
+  return [...itemsDeDatos(datos), ...credenciales];
+}
+
+export const claveTexto = (c: Clave) => `${c.PK}\u0000${c.SK}`;
 
 /** Claves de todos los ítems de la tabla (lectura consistente, paginada). */
 export async function listarClaves(doc: DynamoDBDocumentClient, tabla: string): Promise<Clave[]> {
@@ -86,13 +90,18 @@ export async function listarClaves(doc: DynamoDBDocumentClient, tabla: string): 
   return claves;
 }
 
-type Solicitud = { PutRequest: { Item: Item } } | { DeleteRequest: { Key: Clave } };
+export type SolicitudLote = { PutRequest: { Item: Item } } | { DeleteRequest: { Key: Clave } };
+type Solicitud = SolicitudLote;
 
-async function escribirLotes(doc: DynamoDBDocumentClient, tabla: string, solicitudes: Solicitud[]): Promise<void> {
+/**
+ * `BatchWriteItem` en lotes de 25. Reintenta los `UnprocessedItems` con espera exponencial
+ * (hasta 8 intentos por lote). Los `PutRequest` no llevan condición: sobrescriben el ítem.
+ */
+export async function escribirLotes(doc: DynamoDBDocumentClient, tabla: string, solicitudes: Solicitud[]): Promise<void> {
   for (let i = 0; i < solicitudes.length; i += LOTE) {
     let pendientes = solicitudes.slice(i, i + LOTE);
     for (let intento = 0; pendientes.length > 0; intento++) {
-      if (intento >= MAX_REINTENTOS) throw new Error('DynamoDB Local no procesó todos los ítems del lote.');
+      if (intento >= MAX_REINTENTOS) throw new Error(`DynamoDB no procesó todos los ítems del lote en la tabla ${tabla}.`);
       if (intento > 0) await new Promise((r) => setTimeout(r, 50 * 2 ** intento));
       const r = await doc.send(new BatchWriteCommand({ RequestItems: { [tabla]: pendientes } }));
       pendientes = (r.UnprocessedItems?.[tabla] ?? []) as Solicitud[];

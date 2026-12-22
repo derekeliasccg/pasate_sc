@@ -26,7 +26,13 @@
     "api:local": "npm run dev -w @pasate/api",
     "build:web": "npm run build -w @pasate/web",
     "seed:local": "tsx --env-file-if-exists=.env scripts/seed.ts --destino local",
-    "reset:local": "tsx --env-file-if-exists=.env scripts/reset.ts --destino local"
+    "reset:local": "tsx --env-file-if-exists=.env scripts/reset.ts --destino local",
+    "deploy": "tsx --env-file-if-exists=.env scripts/infra.ts deploy",
+    "destroy": "tsx --env-file-if-exists=.env scripts/infra.ts destroy",
+    "deploy:web": "tsx --env-file-if-exists=.env scripts/deploy-web.ts --destino aws",
+    "seed:aws": "tsx --env-file-if-exists=.env scripts/seed.ts --destino aws",
+    "reset:aws": "tsx --env-file-if-exists=.env scripts/reset.ts --destino aws",
+    "smoke": "tsx --env-file-if-exists=.env scripts/smoke.ts --destino aws"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

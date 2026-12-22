@@ -12,7 +12,7 @@ export function leerDestino(argv: readonly string[]): Destino {
     else if (arg.startsWith('--destino=')) valor = arg.slice('--destino='.length);
   }
   if (valor === 'local' || valor === 'aws') return valor;
-  throw new Error('Indica el destino con --destino local (o --destino aws, disponible en la tarea 9.7).');
+  throw new Error('Indica el destino con --destino local o --destino aws.');
 }
 
 /**

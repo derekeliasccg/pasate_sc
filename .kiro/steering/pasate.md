@@ -38,6 +38,8 @@ La especificación está en `.kiro/specs/pasate-mvp/` (`requirements.md`, `desig
 | `npm run seed:local` / `npm run reset:local` | Carga o restablece los datos demo en local |
 | `npm run dev` | Arranca la API local (`:3001`) y Vite (`:5173`) |
 
+Comandos de AWS (solo con aprobación explícita del usuario): `npm run deploy` (`cdk deploy` con `-c alertEmail=$PASATE_ALERT_EMAIL`, escribe `infra/cdk-outputs.json`), `npm run seed:aws`, `npm run reset:aws`, `npm run deploy:web`, `npm run smoke` y `npm run destroy`. Leen las salidas de `infra/cdk-outputs.json` (ignorado por git) y, del `.env` raíz opcional, `PASATE_DEMO_PASSWORD` y `PASATE_ALERT_EMAIL` (correo de las alarmas y del presupuesto). Las credenciales salen de la cadena por defecto del SDK (`aws login` o SSO), nunca del repositorio.
+
 ## Convenciones
 
 - Código, identificadores de dominio y mensajes en español, con los términos del glosario de `requirements.md` (Registro_Cuenta, Motivo_Restriccion, Cupo_Externo…).
