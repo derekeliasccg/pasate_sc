@@ -17,6 +17,9 @@ export const proyectos = [
       root: './packages/api',
       include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
       environment: 'node',
+      // Las pruebas de propiedad hacen cientos de solicitudes HTTP por caso; con todos los
+      // workspaces en paralelo superan el límite por defecto de 5 s.
+      testTimeout: 60_000,
     },
   }),
   defineProject({
