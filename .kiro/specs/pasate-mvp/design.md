@@ -346,7 +346,7 @@ Una pila `PasateStack` (demo; sin protección de terminación para permitir `cdk
 | `apigwv2.HttpApi` | `HttpJwtAuthorizer` (emisor del pool, audiencia = client id) como autorizador por defecto, salvo `GET /salud`; CORS solo para el dominio de Amplify; `$default` con throttling (tasa 20 rps, ráfaga 40); logs de acceso sin IP de origen |
 | `amplify.CfnApp` + `CfnBranch main` | Plataforma `WEB`; regla SPA (`/<*>` → `/index.html` 200 para rutas sin extensión); `customHeaders` con la CSP base (`default-src 'self'; connect-src 'self' https://*.execute-api.us-east-1.amazonaws.com https://cognito-idp.us-east-1.amazonaws.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`), HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy`. La `connect-src` exacta la da el meta CSP del build (ver abajo) |
 | `cloudwatch.Alarm` x2 + `sns.Topic` | API `5xx` ≥ 1 en 5 min y `Errors` de Lambda ≥ 1 en 5 min. Suscripción de correo desde el contexto `alertEmail`, que no se guarda en el repo |
-| `budgets.CfnBudget` | Mensual de costo, `presupuestoUsd` (5 por defecto), notificación `ACTUAL > 80 %` al mismo correo |
+| `budgets.CfnBudget` | Mensual de costo, `presupuestoUsd` (5 por defecto), notificación `ACTUAL > 80 %` al mismo correo. `CostTypes` con `IncludeCredit: false` e `IncludeRefund: false`: los créditos y reembolsos no descuentan el gasto, así que la alerta refleja el consumo real aunque la cuenta tenga créditos. Sin filtros, cubre el costo de toda la cuenta, no solo el de Pásate |
 | `Tags.of(app)` | `Proyecto=Pasate`, `Entorno=<contexto>` |
 | Salidas | `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `AmplifyAppId`, `WebUrl`, `TableName` |
 

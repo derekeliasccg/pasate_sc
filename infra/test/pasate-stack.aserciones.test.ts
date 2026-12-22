@@ -447,6 +447,15 @@ describe('PasateStack: costo y alarmas', () => {
     });
   });
 
+  it('R16.12 el presupuesto no descuenta créditos ni reembolsos y cubre toda la cuenta', () => {
+    const presupuestos = t.findResources('AWS::Budgets::Budget');
+    const [presupuesto] = Object.values(presupuestos);
+    const budget = presupuesto?.Properties?.Budget;
+    expect(budget?.CostTypes).toEqual({ IncludeCredit: false, IncludeRefund: false });
+    expect(budget?.CostFilters).toBeUndefined();
+    expect(budget?.FilterExpression).toBeUndefined();
+  });
+
   it('R16.12 R16.14 el monto sale del contexto presupuestoUsd y el entorno por defecto es demo', () => {
     const otra = sintetizar({ presupuestoUsd: '7', alertEmail: CORREO_ALERTAS });
     otra.t.hasResourceProperties('AWS::Budgets::Budget', {

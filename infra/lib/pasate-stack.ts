@@ -374,6 +374,9 @@ export class PasateStack extends Stack {
         budgetType: 'COST',
         timeUnit: 'MONTHLY',
         budgetLimit: { amount: props.presupuestoUsd, unit: 'USD' },
+        // Los créditos y reembolsos no descuentan el gasto: la alerta salta por el consumo real
+        // aunque la cuenta tenga créditos. El presupuesto cubre toda la cuenta (sin filtro).
+        costTypes: { includeCredit: false, includeRefund: false },
       },
       notificationsWithSubscribers: [
         {
