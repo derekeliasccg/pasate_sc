@@ -7,3 +7,9 @@ export const LONGITUD_MIN_CONTRASENA = 10;
 
 /** Longitud máxima de una contraseña aceptada al iniciar sesión. */
 export const LONGITUD_MAX_CONTRASENA = 256;
+
+/** Código del rechazo de credenciales, igual en la Identidad_Local y en la web con Cognito. */
+export const CODIGO_CREDENCIALES_INVALIDAS = 'CREDENCIALES_INVALIDAS';
+
+/** Mismo mensaje exista o no la Cuenta (Req. 1.2), en la Identidad_Local y con Cognito. */
+export const MENSAJE_CREDENCIALES_INVALIDAS = 'Correo o contraseña incorrectos.';

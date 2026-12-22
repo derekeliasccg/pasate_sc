@@ -8,7 +8,14 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { sign, verify } from 'hono/jwt';
 import * as z from 'zod';
-import { aErroresDeCampo, errorDeValidacion, ErrorPasate, LONGITUD_MAX_CONTRASENA } from '@pasate/core';
+import {
+  aErroresDeCampo,
+  CODIGO_CREDENCIALES_INVALIDAS,
+  errorDeValidacion,
+  ErrorPasate,
+  LONGITUD_MAX_CONTRASENA,
+  MENSAJE_CREDENCIALES_INVALIDAS,
+} from '@pasate/core';
 import { leerJson, tokenBearer } from '../http';
 import type { RepositorioCredLocal } from '../repositorio/tipos';
 import { hashearContrasena, verificarContrasena, type HashLocal } from './hashLocal';
@@ -19,9 +26,9 @@ export const DURACION_TOKEN_SEGUNDOS = 60 * 60;
 const EMISOR = 'pasate-identidad-local';
 const AUDIENCIA = 'pasate-web';
 
-export const CODIGO_CREDENCIALES = 'CREDENCIALES_INVALIDAS';
-/** Mismo mensaje exista o no la Cuenta (Req. 1.2). */
-export const MENSAJE_CREDENCIALES = 'Correo o contraseña incorrectos.';
+export const CODIGO_CREDENCIALES = CODIGO_CREDENCIALES_INVALIDAS;
+/** Mismo mensaje exista o no la Cuenta (Req. 1.2); la web con Cognito usa el mismo (core). */
+export const MENSAJE_CREDENCIALES = MENSAJE_CREDENCIALES_INVALIDAS;
 
 /**
  * Guardia de arranque (Req. 17.6). Lanza si se intenta activar la Identidad_Local fuera del

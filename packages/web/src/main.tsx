@@ -4,15 +4,24 @@ import { BrowserRouter } from 'react-router';
 import { crearClienteApi } from './api/cliente';
 import { RutasApp } from './App';
 import { crearClienteAuth } from './auth';
-import { API_URL, MODO_IDENTIDAD } from './config';
+import { leerConfiguracion, type ConfigWeb } from './config';
 import { ProveedorSesion, type Servicios } from './sesion/Sesion';
 import './estilos.css';
 
-const auth = crearClienteAuth(MODO_IDENTIDAD, API_URL);
-const servicios: Servicios = { auth, api: crearClienteApi({ baseUrl: API_URL, auth }) };
-
 const raiz = document.getElementById('raiz');
 if (!raiz) throw new Error('Falta el elemento #raiz en index.html.');
+
+let config: ConfigWeb;
+try {
+  config = leerConfiguracion(import.meta.env);
+} catch (e) {
+  // Error de build (variables VITE_* faltantes): se muestra en la página y en la consola.
+  raiz.textContent = e instanceof Error ? e.message : String(e);
+  throw e;
+}
+
+const auth = crearClienteAuth(config);
+const servicios: Servicios = { auth, api: crearClienteApi({ baseUrl: config.apiUrl, auth }) };
 
 createRoot(raiz).render(
   <StrictMode>

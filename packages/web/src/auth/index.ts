@@ -1,11 +1,15 @@
+import type { ConfigWeb } from '../config';
+import { crearClienteCognito } from './cognito';
 import { crearClienteAuthLocal } from './local';
 import type { ClienteAuth } from './tipos';
 
 export type { ClienteAuth } from './tipos';
 
-/** Elige el adaptador de identidad según `VITE_MODO_IDENTIDAD`. */
-export function crearClienteAuth(modo: string, baseUrl: string): ClienteAuth {
-  if (modo === 'local') return crearClienteAuthLocal({ baseUrl });
-  if (modo === 'cognito') throw new Error('El modo de identidad "cognito" no está implementado todavía (tarea 9.6).');
-  throw new Error(`Modo de identidad no válido: "${modo}". Usa "local" o "cognito".`);
+/**
+ * Elige el adaptador de identidad según `VITE_MODO_IDENTIDAD`. En modo `cognito`, Amplify se
+ * descarga de forma perezosa en el primer uso (ver `auth/cognito.ts`).
+ */
+export function crearClienteAuth(config: ConfigWeb): ClienteAuth {
+  if (config.modoIdentidad === 'cognito') return crearClienteCognito(config.cognito);
+  return crearClienteAuthLocal({ baseUrl: config.apiUrl });
 }
