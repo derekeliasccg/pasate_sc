@@ -191,10 +191,10 @@ Reglas de ejecución:
   - [x] 9.2 Escribir la prueba de propiedad de dominio y rol
     - **Property 2: El dominio del correo determina la Universidad y el registro siempre es Estudiante**
     - **Validates: Requirements 2.2, 2.5, 2.11, 17.3**
-  - [ ] 9.3 Crear el handler de Lambda y el adaptador de identidad de API Gateway
+  - [x] 9.3 Crear el handler de Lambda y el adaptador de identidad de API Gateway
     - `lambda.ts` con `hono/aws-lambda`; `identidad/apigw.ts` lee los claims del autorizador y comprueba `token_use` y `client_id`; no importa el módulo local
     - _Requirements: 1.4, 1.5, 16.3, 16.16_
-  - [ ] 9.4 Crear `PasateStack` en CDK
+  - [x] 9.4 Crear `PasateStack` en CDK
     - Tabla bajo demanda con GSI; User Pool (plan Lite, política de contraseña, triggers) y cliente (sin secreto, SRP, revocación, prevención de errores de existencia, 60 min / 8 h, atributos limitados)
     - 3 `NodejsFunction` (Node.js 22, arm64) con `LogGroup` de 14 días e IAM mínimo con `dynamodb:LeadingKeys` en los disparadores
     - HTTP API con autorizador JWT por defecto (salvo `/salud`), CORS para el origen de Amplify, throttling y logs de acceso sin IP

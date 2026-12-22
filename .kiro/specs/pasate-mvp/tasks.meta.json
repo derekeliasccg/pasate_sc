@@ -456,6 +456,30 @@
         "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
         "timestamp": 1797907814093
       }
+    ],
+    "9.3 Crear el handler de Lambda y el adaptador de identidad de API Gateway": [
+      {
+        "executionId": "a631ad0a-f284-4392-92be-492ffb93434c",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797907855870
+      },
+      {
+        "executionId": "a631ad0a-f284-4392-92be-492ffb93434c",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797908302767
+      }
+    ],
+    "9.4 Crear `PasateStack` en CDK": [
+      {
+        "executionId": "a631ad0a-f284-4392-92be-492ffb93434c",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797908345329
+      },
+      {
+        "executionId": "a631ad0a-f284-4392-92be-492ffb93434c",
+        "chatSessionId": "sess_d9d1e35f-f9d8-44e2-a509-0d2e0d203a45",
+        "timestamp": 1797909220578
+      }
     ]
   }
 }
