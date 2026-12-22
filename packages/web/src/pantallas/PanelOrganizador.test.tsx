@@ -12,6 +12,9 @@ import type {
   ReservaDeEventoApi,
   ReservasDeEventoApi,
 } from '../api/tipos';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fechaYHoras } from '../formato';
 import { crearFetchFalso, ESTUDIANTE_UG, ORGANIZADOR_ESPOL, renderizarApp, respuestaJson, ubicacionActual } from '../prueba/apoyo';
 
@@ -168,8 +171,13 @@ describe('Mis eventos (/org/eventos)', () => {
     expect(valorCifra(internos, 'Asistencias internas')).toBe('6');
   });
 
-  it('R14.4 sin eventos muestra "Aún no has publicado eventos" con enlace a Publicar evento', async () => {
-    const vacio: MisEventosClubApi = { proximos: [], pasados: [], resumen: conteos({ ofrecidos: 0, reservasExternas: 0, asistenciasExternas: 0 }) };
+  it('R14.4 R12.8 sin eventos muestra el resumen en cero y "Aún no has publicado eventos" con enlace a Publicar evento', async () => {
+    const cero = { reservas: 0, asistencias: 0 };
+    const vacio: MisEventosClubApi = {
+      proximos: [],
+      pasados: [],
+      resumen: { ofrecidos: 0, reservasExternas: 0, asistenciasExternas: 0, porUniversidad: { ESPOL: cero, UG: cero, UCSG: cero }, internas: cero },
+    };
     const fetch = fetchOrganizador({ 'GET /api/club/eventos': () => respuestaJson(200, vacio) });
 
     renderizarApp('/org/eventos', { fetch, token: 'tok' });
@@ -177,6 +185,15 @@ describe('Mis eventos (/org/eventos)', () => {
     expect(await screen.findByText('Aún no has publicado eventos.')).toBeTruthy();
     const main = screen.getByRole('main');
     expect(within(main).getByRole('link', { name: 'Publicar evento' }).getAttribute('href')).toBe('/org/eventos/nuevo');
+    const resumen = within(main).getByRole('region', { name: 'Resumen del club' });
+    expect(valorCifra(resumen, 'Cupos externos ofrecidos')).toBe('0');
+    expect(valorCifra(resumen, 'Reservas externas')).toBe('0');
+    expect(valorCifra(resumen, 'Asistencias externas')).toBe('0');
+    // Filas de las universidades visitantes (la anfitriona del club es ESPOL).
+    const desglose = within(resumen).getByRole('table', { name: /Desglose por universidad/ });
+    expect(celdasDeFila(desglose, 'UG')).toEqual(['0', '0']);
+    expect(celdasDeFila(desglose, 'UCSG')).toEqual(['0', '0']);
+    expect(within(main).queryByRole('region', { name: 'Próximos' })).toBeNull();
   });
 
   it('R14.5 si la API falla muestra el error y Reintentar vuelve a pedir los eventos', async () => {
@@ -284,6 +301,57 @@ describe('Reservas y conteos de un evento (/org/eventos/:id)', () => {
     expect(asistenciaEspol).toContain('Asistió');
     expect(document.body.textContent).not.toContain('@');
     expect(screen.queryByRole('button', { name: /Tomás Ficticio/ })).toBeNull();
+  });
+
+  it('R15.1 con apellido y carrera largos, el nombre y su botón van en el mismo bloque, con etiquetas y sin ancho mínimo mayor a 360 px', async () => {
+    const larga: ReservaDeEventoApi = {
+      ...RESERVA_UG,
+      estudiante: {
+        nombre: 'Lucía',
+        apellido: 'Villavicencio-Montenegro de la Torre Santistevan',
+        universidad: 'UG',
+        carrera: 'Ingeniería en Telecomunicaciones y Sistemas Electrónicos Industriales Avanzados',
+      },
+    };
+    const nombre = 'Lucía Villavicencio-Montenegro de la Torre Santistevan';
+    const fetch = fetchOrganizador({
+      [`GET ${RUTA_RESERVAS}`]: () => respuestaJson(200, reservasDeEvento({ reservas: [larga, RESERVA_ESPOL] })),
+    });
+
+    renderizarApp('/org/eventos/evt-1', { fetch, token: 'tok' });
+
+    const tabla = await screen.findByRole('table', { name: 'Reservas del evento (2)' });
+    const fila = within(tabla).getByRole('rowheader', { name: nombre }).closest('tr');
+    if (!fila) throw new Error('Sin fila');
+    // Un solo botón por reserva en el DOM, dentro del mismo bloque que el nombre.
+    expect(within(fila).getAllByRole('button')).toHaveLength(1);
+    expect(within(fila).getByRole('button', { name: `Marcar asistencia de ${nombre}` })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Marcar asistencia de/ })).toHaveLength(2);
+    expect([...fila.querySelectorAll('[data-label]')].map((c) => c.getAttribute('data-label'))).toEqual([
+      'Estudiante',
+      'Universidad',
+      'Carrera',
+      'Tipo',
+      'Asistencia',
+    ]);
+    // Sin contenedor de desplazamiento horizontal alrededor de la lista.
+    expect(tabla.closest('.tabla-desplazable')).toBeNull();
+
+    // Reglas CSS de la lista de reservas (jsdom no aplica estilos: se revisa la hoja).
+    // Se lee del disco: con el manejo de CSS de Vitest, `?raw` devuelve una cadena vacía.
+    // Ruta como texto: en jsdom `URL` no es la de Node y `readFileSync` no la acepta.
+    const estilos = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'estilos.css'), 'utf8');
+    const sinComentarios = estilos.replace(/\/\*[\s\S]*?\*\//g, '');
+    const reglas = [...sinComentarios.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map(([, selector = '', cuerpo = '']) => ({ selector: selector.trim(), cuerpo }))
+      .filter((r) => r.selector.includes('tabla-reservas'));
+    expect(reglas.length).toBeGreaterThan(0);
+    for (const r of reglas) {
+      for (const [, px] of r.cuerpo.matchAll(/min-width\s*:\s*(\d+)px/g)) expect(Number(px), r.selector).toBeLessThanOrEqual(360);
+    }
+    expect(reglas.some((r) => /overflow-wrap\s*:\s*anywhere/.test(r.cuerpo))).toBe(true);
+    const estrecha = /@media \(max-width: 600px\) \{[\s\S]*?\.tabla-reservas tbody tr \{([^}]*)\}/.exec(sinComentarios);
+    expect(estrecha?.[1]).toMatch(/display:\s*flex/);
   });
 
   it('R12.9 marcar asistencia actualiza la fila y los conteos sin recargar la página', async () => {

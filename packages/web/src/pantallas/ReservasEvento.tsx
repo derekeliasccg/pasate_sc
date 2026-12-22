@@ -1,7 +1,9 @@
 // /org/eventos/:id: panel de un evento del club (Req. 11.2, 12.1–12.3, 12.9) desde
 // `GET /club/eventos/:id/reservas`.
 // - Tabla de reservas con nombre y apellido, Universidad, carrera, Interna/Externa y Asistencia;
-//   la API nunca envía correos (Req. 3.9, 11.2).
+//   la API nunca envía correos (Req. 3.9, 11.2). A 600 px o menos cada reserva se ve como tarjeta
+//   apilada con etiquetas visibles y "Marcar asistencia" junto al nombre, sin desplazamiento
+//   horizontal (Req. 15.1, revisión 5.6).
 // - "Marcar asistencia" por reserva sin Asistencia. Mientras la marca está en curso el botón queda
 //   deshabilitado y un segundo clic no envía otro PUT. La respuesta del PUT se aplica a la fila y
 //   luego se releen las reservas para refrescar los conteos sin recargar la página (Req. 12.9).
@@ -31,6 +33,9 @@ function mensajeErrorMarca(error: ErrorCliente): string {
   if (error.estado === 404) return 'Esta reserva ya no existe en el evento.';
   return `No pudimos marcar la asistencia. ${error.mensaje}`;
 }
+
+/** Columnas de la tabla de reservas; son también las etiquetas visibles de cada tarjeta. */
+const COLUMNAS_RESERVAS = ['Estudiante', 'Universidad', 'Carrera', 'Tipo', 'Asistencia'] as const;
 
 const nombreEstudiante = (x: ReservaDeEventoApi) =>
   x.estudiante ? `${x.estudiante.nombre} ${x.estudiante.apellido}` : 'Estudiante no disponible';
@@ -179,31 +184,32 @@ export function ReservasEvento() {
             <Link to={`/eventos/${encodeURIComponent(e.id)}`}>Ver la ficha que ven los estudiantes</Link>
           </div>
         ) : (
-          <div className="tabla-desplazable" role="region" aria-labelledby={idTabla} tabIndex={0}>
-            <table className="tabla tabla-reservas">
-              <caption id={idTabla}>Reservas del evento ({datos.reservas.length})</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Estudiante</th>
-                  <th scope="col">Universidad</th>
-                  <th scope="col">Carrera</th>
-                  <th scope="col">Tipo</th>
-                  <th scope="col">Asistencia</th>
-                </tr>
-              </thead>
-              <tbody>
-                {datos.reservas.map((x) => (
-                  <FilaReserva
-                    key={x.reservaId}
-                    reserva={x}
-                    marcando={marcando.has(x.reservaId)}
-                    aviso={avisos[x.reservaId]}
-                    alMarcar={() => void marcar(x.reservaId)}
-                  />
+          // Una sola tabla para todos los anchos (un botón por reserva en el DOM). En pantallas
+          // estrechas el CSS la reorganiza en tarjetas apiladas; los roles explícitos conservan la
+          // semántica de tabla aunque el CSS cambie su `display`.
+          <table className="tabla tabla-reservas" role="table" aria-labelledby={idTabla}>
+            <caption id={idTabla}>Reservas del evento ({datos.reservas.length})</caption>
+            <thead role="rowgroup">
+              <tr role="row">
+                {COLUMNAS_RESERVAS.map((c) => (
+                  <th key={c} scope="col" role="columnheader">
+                    {c}
+                  </th>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              {datos.reservas.map((x) => (
+                <FilaReserva
+                  key={x.reservaId}
+                  reserva={x}
+                  marcando={marcando.has(x.reservaId)}
+                  aviso={avisos[x.reservaId]}
+                  alMarcar={() => void marcar(x.reservaId)}
+                />
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
     </article>
@@ -222,13 +228,22 @@ function FilaReserva({
   alMarcar: () => void;
 }) {
   const nombre = nombreEstudiante(x);
+  // `data-label` es la etiqueta visible de cada dato cuando la fila se muestra como tarjeta.
   return (
-    <tr>
-      <th scope="row">{nombre}</th>
-      <td>{x.estudiante?.universidad ?? '—'}</td>
-      <td>{x.estudiante?.carrera || '—'}</td>
-      <td>{TEXTO_TIPO_RESERVA[x.tipo]}</td>
-      <td>
+    <tr role="row">
+      <th scope="row" role="rowheader" data-label="Estudiante">
+        {nombre}
+      </th>
+      <td role="cell" className="celda-dato" data-label="Universidad">
+        {x.estudiante?.universidad ?? '—'}
+      </td>
+      <td role="cell" className="celda-dato" data-label="Carrera">
+        {x.estudiante?.carrera || '—'}
+      </td>
+      <td role="cell" className="celda-dato" data-label="Tipo">
+        {TEXTO_TIPO_RESERVA[x.tipo]}
+      </td>
+      <td role="cell" className="celda-asistencia" data-label="Asistencia">
         {x.asistencia ? (
           <span>Asistió · {fechaHora(x.asistencia)}</span>
         ) : (

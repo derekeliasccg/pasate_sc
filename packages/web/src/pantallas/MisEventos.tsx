@@ -46,19 +46,22 @@ export function MisEventos() {
 function ContenidoMisEventos({ datos, universidadCuenta }: { datos: MisEventosClubApi; universidadCuenta: Universidad }) {
   // Todos los eventos son del mismo club: su Universidad_Anfitriona es la del club.
   const universidad = (datos.proximos[0] ?? datos.pasados[0])?.universidadAnfitriona ?? universidadCuenta;
-  if (datos.proximos.length === 0 && datos.pasados.length === 0) {
-    return (
-      <div className="aviso">
-        <p>Aún no has publicado eventos.</p>
-        <Link to="/org/eventos/nuevo">Publicar evento</Link>
-      </div>
-    );
-  }
+  const sinEventos = datos.proximos.length === 0 && datos.pasados.length === 0;
+  // El resumen se muestra siempre, también en cero cuando el club aún no publica (Req. 12.8).
   return (
     <>
       <PanelConteos titulo="Resumen del club" conteos={datos.resumen} universidadAnfitriona={universidad} />
-      <ListaEventos titulo="Próximos" eventos={datos.proximos} vacio="No tienes eventos próximos." />
-      <ListaEventos titulo="Pasados" eventos={datos.pasados} vacio="Aún no hay eventos pasados." />
+      {sinEventos ? (
+        <div className="aviso">
+          <p>Aún no has publicado eventos.</p>
+          <Link to="/org/eventos/nuevo">Publicar evento</Link>
+        </div>
+      ) : (
+        <>
+          <ListaEventos titulo="Próximos" eventos={datos.proximos} vacio="No tienes eventos próximos." />
+          <ListaEventos titulo="Pasados" eventos={datos.pasados} vacio="Aún no hay eventos pasados." />
+        </>
+      )}
     </>
   );
 }
