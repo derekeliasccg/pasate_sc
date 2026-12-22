@@ -2,17 +2,27 @@
 //
 // Cuentas_Demo en Cognito:
 // - `AdminCreateUser` con `MessageAction: 'SUPPRESS'` (no se envía correo) y los atributos
-//   `email`, `given_name`, `family_name` y `email_verified=true`. Si el correo ya existe
-//   (`UsernameExistsException`), se continúa con esa cuenta.
+//   `email`, `given_name`, `family_name` y `email_verified=true`.
 // - `AdminSetUserPassword` permanente con `PASATE_DEMO_PASSWORD` (deja la cuenta CONFIRMED,
 //   sin cambio de contraseña obligatorio).
 // - `AdminGetUser` para leer el `sub` real, que sustituye a los `sub` deterministas del dataset.
 //
-// Ni `AdminCreateUser` ni `AdminSetUserPassword` disparan PostConfirmation: Cognito solo lo invoca
-// con `ConfirmSignUp`, `AdminConfirmSignUp` y `ConfirmForgotPassword`, y el disparador de Pásate
-// solo procesa `PostConfirmation_ConfirmSignUp`. Igual, si un correo demo se hubiera registrado
-// antes por autoservicio (Registro_Cuenta de Estudiante creado por el disparador), el seed lo
-// sobrescribe: escribe con `BatchWriteItem` `PutRequest`, que no lleva condición (nota de 9.1).
+// Procedencia de las Cuentas_Demo (revisión de Codex 9.7). Antes de reutilizar el `sub` de un
+// usuario de Cognito que ya tiene el correo de una Cuenta_Demo, el seed comprueba que ese `sub`
+// tiene en la tabla un Registro_Cuenta demo coherente: `esDemo: true`, `creadoPorRegistro: false`
+// y el mismo correo, Rol, Universidad y Club que el dataset. Si no lo tiene (no hay registro, lo
+// creó el auto-registro o el Rol o el Club difieren), el usuario no lo creó el seed: puede ser una
+// persona que se registró con el correo de una organizadora antes de que esos correos quedaran
+// reservados. El seed y el reset se detienen entonces SIN escribir nada en Cognito ni en DynamoDB.
+// Nunca se asigna el Rol ORGANIZADOR a un `sub` que el seed no creó.
+//
+// Cambiar la contraseña de ese usuario no bastaría: los Tokens_Acceso que ya tenga siguen siendo
+// válidos hasta su expiración (hasta 60 min, y el Token_Refresco hasta 8 h), y la Pasate_API lee
+// el Rol del Registro_Cuenta en cada solicitud, así que en cuanto el seed escribiera el Rol
+// ORGANIZADOR, esa sesión ya abierta lo tendría.
+//
+// Solo se crea un usuario cuando su correo no existe en Cognito: un `sub` nuevo no puede estar en
+// manos de nadie más. Ni `AdminCreateUser` ni `AdminSetUserPassword` disparan PostConfirmation.
 //
 // En AWS no se escriben credenciales de la Identidad_Local (`LOCALAUTH#`).
 import {
@@ -23,18 +33,18 @@ import {
   ListUsersCommand,
   type AttributeType,
 } from '@aws-sdk/client-cognito-identity-provider';
-import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import type { ItemCredLocal } from '@pasate/api/items';
-import type { RegistroCuenta } from '@pasate/core';
-import { crearDatosDemo } from '../datos-demo';
+import { GetCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { clave, type ItemCredLocal } from '@pasate/api/items';
+import { normalizarCorreo, type RegistroCuenta } from '@pasate/core';
+import { crearDatosDemo, type DatosDemo } from '../datos-demo';
 import type { Enviador } from './aws';
 import { validarContrasenaDemo } from './cli';
 import {
   claveTexto,
   escribirItemsSeed,
+  escribirLotes,
   itemsDeDatos,
   listarClaves,
-  vaciarTabla,
   type ItemSeed,
   type ResumenSeed,
 } from './seed-local';
@@ -65,20 +75,107 @@ function atributo(atributos: AttributeType[] | undefined, nombre: string): strin
   return atributos?.find((a) => a.Name === nombre)?.Value;
 }
 
+// ---------- Inspección (solo lecturas) ----------
+
+/** `sub` del usuario de Cognito con ese correo, o `undefined` si no existe. Solo lee. */
+export async function subDeCorreo(cognito: Enviador, userPoolId: string, correo: string): Promise<string | undefined> {
+  let usuario: { UserAttributes?: AttributeType[] };
+  try {
+    usuario = (await cognito.send(new AdminGetUserCommand({ UserPoolId: userPoolId, Username: correo }))) as {
+      UserAttributes?: AttributeType[];
+    };
+  } catch (e) {
+    if (nombreError(e) === 'UserNotFoundException') return undefined;
+    throw e;
+  }
+  const sub = atributo(usuario.UserAttributes, 'sub');
+  if (!sub) throw new Error('Cognito no devolvió el sub de un usuario existente.');
+  return sub;
+}
+
 /**
- * Crea (si faltan) las Cuentas_Demo en Cognito, fija su contraseña permanente y devuelve el mapa
- * `sub` del dataset → `sub` real de Cognito. Nunca imprime la contraseña.
+ * Motivo por el que el Registro_Cuenta guardado para `sub` no prueba que el seed creó esa Cuenta_Demo,
+ * o `null` si es coherente con `esperada`.
  */
-export async function asegurarUsuariosDemo(
+export function motivoIncoherencia(guardado: object | undefined, sub: string, esperada: RegistroCuenta): string | null {
+  if (!guardado) return 'no hay Registro_Cuenta para ese sub';
+  const item = guardado as Record<string, unknown>;
+  if (item.entidad !== 'CUENTA' || item.sub !== sub) return 'el Registro_Cuenta no corresponde a ese sub';
+  if (item.creadoPorRegistro !== false) return 'el Registro_Cuenta lo creó el auto-registro';
+  if (item.esDemo !== true) return 'el Registro_Cuenta no está marcado como demo';
+  if (typeof item.correo !== 'string' || normalizarCorreo(item.correo) !== normalizarCorreo(esperada.correo)) {
+    return 'el correo del Registro_Cuenta no coincide';
+  }
+  if (item.rol !== esperada.rol || item.universidad !== esperada.universidad || (item.clubId ?? null) !== (esperada.clubId ?? null)) {
+    return 'el Rol, la Universidad o el Club del Registro_Cuenta no coinciden con el dataset';
+  }
+  return null;
+}
+
+export interface ProcedenciaDemo {
+  /** `sub` del dataset → `sub` de Cognito de las Cuentas_Demo existentes con registro demo coherente. */
+  verificadas: Map<string, string>;
+  /** Cuentas_Demo cuyo correo no existe en Cognito: el seed las creará. */
+  faltantes: RegistroCuenta[];
+}
+
+/** Error de colisión: un usuario de Cognito con correo demo que el seed no creó. */
+export class ColisionCuentaDemo extends Error {
+  override readonly name = 'ColisionCuentaDemo';
+}
+
+function mensajeColision(colisiones: readonly string[]): string {
+  return [
+    'Hay usuarios en Cognito con el correo de una Cuenta_Demo cuyo sub no tiene un Registro_Cuenta demo coherente:',
+    ...colisiones.map((c) => `  - ${c}`),
+    'No se modificó nada en Cognito ni en DynamoDB. El seed nunca asigna el Rol de una Cuenta_Demo a un usuario que no creó.',
+    'Para resolverlo, revisa cada usuario en el User Pool (consola de Cognito, buscando por correo) y, si no es una',
+    'cuenta demo creada por el seed, bórralo. Luego vuelve a ejecutar el comando, que creará la Cuenta_Demo con un sub nuevo.',
+    'Cambiar su contraseña no basta: sus tokens ya emitidos siguen vigentes y la API lee el Rol en cada solicitud.',
+  ].join('\n');
+}
+
+/**
+ * Determina, solo con lecturas, qué Cuentas_Demo existen en Cognito con un registro demo coherente
+ * y cuáles faltan. Lanza {@link ColisionCuentaDemo} si algún correo demo pertenece a un usuario
+ * cuyo `sub` no tiene un registro demo coherente.
+ */
+export async function inspeccionarProcedencia(
+  deps: Pick<DependenciasSeedAws, 'cognito' | 'doc' | 'userPoolId' | 'tabla'>,
+  cuentas: readonly RegistroCuenta[],
+): Promise<ProcedenciaDemo> {
+  const verificadas = new Map<string, string>();
+  const faltantes: RegistroCuenta[] = [];
+  const colisiones: string[] = [];
+  for (const c of cuentas) {
+    const sub = await subDeCorreo(deps.cognito, deps.userPoolId, c.correo);
+    if (sub === undefined) {
+      faltantes.push(c);
+      continue;
+    }
+    const r = await deps.doc.send(new GetCommand({ TableName: deps.tabla, Key: clave.cuenta(sub), ConsistentRead: true }));
+    const motivo = motivoIncoherencia(r.Item, sub, c);
+    if (motivo === null) verificadas.set(c.sub, sub);
+    else colisiones.push(`${c.sub} (${c.correo}, Rol ${c.rol}): ${motivo}`);
+  }
+  if (colisiones.length > 0) throw new ColisionCuentaDemo(mensajeColision(colisiones));
+  return { verificadas, faltantes };
+}
+
+// ---------- Escritura ----------
+
+/**
+ * Crea en Cognito las Cuentas_Demo que faltan y devuelve el mapa `sub` del dataset → `sub` nuevo.
+ * Si entre la inspección y la creación apareció un usuario con ese correo, se detiene sin
+ * adoptarlo (`UsernameExistsException` → {@link ColisionCuentaDemo}).
+ */
+export async function crearUsuariosDemo(
   cognito: Enviador,
   userPoolId: string,
-  cuentas: readonly RegistroCuenta[],
-  contrasena: string,
-  log: (linea: string) => void = () => undefined,
+  faltantes: readonly RegistroCuenta[],
 ): Promise<Map<string, string>> {
   const mapa = new Map<string, string>();
-  let creadas = 0;
-  for (const c of cuentas) {
+  for (const c of faltantes) {
     try {
       await cognito.send(
         new AdminCreateUserCommand({
@@ -93,22 +190,33 @@ export async function asegurarUsuariosDemo(
           ],
         }),
       );
-      creadas++;
     } catch (e) {
-      if (nombreError(e) !== 'UsernameExistsException') throw e;
+      if (nombreError(e) === 'UsernameExistsException') {
+        throw new ColisionCuentaDemo(
+          mensajeColision([`${c.sub} (${c.correo}, Rol ${c.rol}): el usuario apareció en Cognito durante el seed`]),
+        );
+      }
+      throw e;
     }
-    await cognito.send(
-      new AdminSetUserPasswordCommand({ UserPoolId: userPoolId, Username: c.correo, Password: contrasena, Permanent: true }),
-    );
-    const usuario = (await cognito.send(new AdminGetUserCommand({ UserPoolId: userPoolId, Username: c.correo }))) as {
-      UserAttributes?: AttributeType[];
-    };
-    const sub = atributo(usuario.UserAttributes, 'sub');
+    const sub = await subDeCorreo(cognito, userPoolId, c.correo);
     if (!sub) throw new Error(`Cognito no devolvió el sub de la Cuenta_Demo ${c.sub}.`);
     mapa.set(c.sub, sub);
   }
-  log(`Cuentas_Demo en Cognito: ${creadas} creadas, ${cuentas.length - creadas} ya existían; contraseñas fijadas.`);
   return mapa;
+}
+
+/** Fija la contraseña permanente de las Cuentas_Demo. Nunca imprime la contraseña. */
+export async function fijarContrasenasDemo(
+  cognito: Enviador,
+  userPoolId: string,
+  cuentas: readonly RegistroCuenta[],
+  contrasena: string,
+): Promise<void> {
+  for (const c of cuentas) {
+    await cognito.send(
+      new AdminSetUserPasswordCommand({ UserPoolId: userPoolId, Username: c.correo, Password: contrasena, Permanent: true }),
+    );
+  }
 }
 
 /**
@@ -148,18 +256,33 @@ export function mapearSubs(items: readonly ItemSeed[], mapa: ReadonlyMap<string,
   return resultado;
 }
 
+function resumen(datos: DatosDemo, items: readonly unknown[]): ResumenSeed {
+  return {
+    clubes: datos.clubes.length,
+    cuentas: datos.cuentas.length,
+    eventos: datos.eventos.length,
+    reservas: datos.reservas.length,
+    items: items.length,
+  };
+}
+
 /**
  * Escribe el Demo_Seed en AWS (`npm run seed:aws`). Idempotente: con las mismas cuentas de
- * Cognito, reescribe los mismos ítems con su estado inicial y no borra nada. Si la tabla tiene
- * ítems que no son del seed (cuentas registradas, reservas o eventos nuevos), se detiene antes
- * de escribir en DynamoDB y pide `npm run reset:aws`.
+ * Cognito, reescribe los mismos ítems con su estado inicial y no borra nada.
+ * 1. Valida la contraseña e inspecciona la procedencia de las Cuentas_Demo (solo lecturas).
+ * 2. Crea en Cognito las Cuentas_Demo que faltan.
+ * 3. Si la tabla tiene ítems que no son del seed (cuentas registradas, reservas o eventos
+ *    nuevos), se detiene antes de escribir en DynamoDB y pide `npm run reset:aws`.
+ * 4. Escribe la tabla y fija las contraseñas.
  */
 export async function sembrarAws(deps: DependenciasSeedAws, o: OpcionesSeedAws): Promise<ResumenSeed> {
   validarContrasenaDemo(o.contrasena);
   const log = deps.log ?? (() => undefined);
   const datos = crearDatosDemo(o.ahora);
-  const mapa = await asegurarUsuariosDemo(deps.cognito, deps.userPoolId, datos.cuentas, o.contrasena, log);
-  const items = mapearSubs(itemsDeDatos(datos), mapa);
+  const procedencia = await inspeccionarProcedencia(deps, datos.cuentas);
+
+  const creadas = await crearUsuariosDemo(deps.cognito, deps.userPoolId, procedencia.faltantes);
+  const items = mapearSubs(itemsDeDatos(datos), new Map([...procedencia.verificadas, ...creadas]));
 
   const delSeed = new Set(items.map(claveTexto));
   const ajenos = (await listarClaves(deps.doc, deps.tabla)).filter((c) => !delSeed.has(claveTexto(c)));
@@ -170,13 +293,9 @@ export async function sembrarAws(deps: DependenciasSeedAws, o: OpcionesSeedAws):
     );
   }
   await escribirItemsSeed(deps.doc, deps.tabla, items);
-  return {
-    clubes: datos.clubes.length,
-    cuentas: datos.cuentas.length,
-    eventos: datos.eventos.length,
-    reservas: datos.reservas.length,
-    items: items.length,
-  };
+  await fijarContrasenasDemo(deps.cognito, deps.userPoolId, datos.cuentas, o.contrasena);
+  log(`Cuentas_Demo en Cognito: ${creadas.size} creadas, ${procedencia.verificadas.size} ya existían; contraseñas fijadas.`);
+  return resumen(datos, items);
 }
 
 /** Usuarios de Cognito cuyo correo no es de una Cuenta_Demo (los creados por registro). */
@@ -206,20 +325,45 @@ export interface ResumenResetAws extends ResumenSeed {
 }
 
 /**
- * Restablece el estado inicial en AWS (Req. 4.11, `npm run reset:aws`): borra de Cognito los
- * usuarios que no son Cuentas_Demo, vacía la tabla (cuentas registradas, Registros_Cuenta,
- * reservas, asistencias, eventos y contador) y vuelve a sembrar. La tabla de PasateStack solo
- * guarda datos de Pásate.
+ * Restablece el estado inicial en AWS (Req. 4.11, `npm run reset:aws`).
+ * 1. Valida la contraseña e inspecciona la procedencia de las Cuentas_Demo antes de borrar nada:
+ *    un usuario con correo demo cuyo `sub` no tiene un registro demo coherente detiene el reset.
+ * 2. Borra de Cognito los usuarios que no son Cuentas_Demo y crea las Cuentas_Demo que faltan.
+ * 3. Borra de la tabla todo lo que no es del seed (cuentas registradas, reservas, asistencias,
+ *    eventos nuevos) y reescribe los ítems del seed, con el contador del Tope_Registros en 0.
+ *    Los Registros_Cuenta demo verificados se sobrescriben en su sitio, sin dejar de existir: si
+ *    el reset se interrumpe, la siguiente ejecución sigue reconociendo esas cuentas.
+ * 4. Fija las contraseñas. La tabla de PasateStack solo guarda datos de Pásate.
  */
 export async function restablecerAws(deps: DependenciasSeedAws, o: OpcionesSeedAws): Promise<ResumenResetAws> {
   // Antes de borrar nada: una contraseña inválida dejaría la demo sin datos.
   validarContrasenaDemo(o.contrasena);
-  const correosDemo = new Set(crearDatosDemo(o.ahora).cuentas.map((c) => c.correo.toLowerCase()));
+  const log = deps.log ?? (() => undefined);
+  const datos = crearDatosDemo(o.ahora);
+  const procedencia = await inspeccionarProcedencia(deps, datos.cuentas);
+  const correosDemo = new Set(datos.cuentas.map((c) => normalizarCorreo(c.correo)));
   const noDemo = await listarUsuariosNoDemo(deps.cognito, deps.userPoolId, correosDemo);
+
   for (const usuario of noDemo) {
     await deps.cognito.send(new AdminDeleteUserCommand({ UserPoolId: deps.userPoolId, Username: usuario }));
   }
-  const borrados = await vaciarTabla(deps.doc, deps.tabla);
-  const resumen = await sembrarAws(deps, o);
-  return { ...resumen, borrados, usuariosBorrados: noDemo.length };
+  const creadas = await crearUsuariosDemo(deps.cognito, deps.userPoolId, procedencia.faltantes);
+  const items = mapearSubs(itemsDeDatos(datos), new Map([...procedencia.verificadas, ...creadas]));
+
+  const delSeed = new Set(items.map(claveTexto));
+  const ajenos = (await listarClaves(deps.doc, deps.tabla)).filter((c) => !delSeed.has(claveTexto(c)));
+  await escribirLotes(
+    deps.doc,
+    deps.tabla,
+    ajenos.map((Key) => ({ DeleteRequest: { Key } })),
+  );
+  // Todos los ítems sin condición: el contador del Tope_Registros vuelve a 0.
+  await escribirLotes(
+    deps.doc,
+    deps.tabla,
+    items.map((Item) => ({ PutRequest: { Item } })),
+  );
+  await fijarContrasenasDemo(deps.cognito, deps.userPoolId, datos.cuentas, o.contrasena);
+  log(`Cuentas_Demo en Cognito: ${creadas.size} creadas, ${procedencia.verificadas.size} ya existían; contraseñas fijadas.`);
+  return { ...resumen(datos, items), borrados: ajenos.length, usuariosBorrados: noDemo.length };
 }

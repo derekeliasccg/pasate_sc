@@ -8,7 +8,7 @@
 // (tarea 11.1), se añadirá a este conjunto de comprobaciones.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { registroDesdeAutoRegistro, universidadDeCorreo, validarAutoRegistro } from './dominios';
+import { esCorreoDemoReservado, registroDesdeAutoRegistro, universidadDeCorreo, validarAutoRegistro } from './dominios';
 import { ErrorPasate } from './errores';
 import type { Universidad } from './tipos';
 
@@ -82,7 +82,14 @@ function enBordes(arb: fc.Arbitrary<string>): fc.Arbitrary<string> {
   return fc.tuple(arbBorde, arb, arbBorde).map(([a, c, b]) => `${a}${c}${b}`);
 }
 
-const arbCorreoPermitido = enBordes(fc.tuple(arbLocal, arbPermitido).map(([l, d]) => `${l}@${d}`));
+// Los correos de las Cuentas_Demo se rechazan con CORREO_RESERVADO (cubierto en dominios.test.ts);
+// se excluyen aquí para que la propiedad trate solo del dominio.
+const arbCorreoPermitido = enBordes(
+  fc
+    .tuple(arbLocal, arbPermitido)
+    .map(([l, d]) => `${l}@${d}`)
+    .filter((c) => !esCorreoDemoReservado(c)),
+);
 
 const arbCorreoNoPermitido = enBordes(fc.tuple(arbLocal, arbDominioNoPermitido).map(([l, d]) => `${l}@${d}`));
 
@@ -102,7 +109,9 @@ const arbCorreoMalformado = enBordes(
   ),
 );
 
-const arbCorreoArbitrario = fc.oneof(fc.string({ unit: 'binary', maxLength: 40 }), fc.emailAddress());
+const arbCorreoArbitrario = fc
+  .oneof(fc.string({ unit: 'binary', maxLength: 40 }), fc.emailAddress())
+  .filter((c) => !esCorreoDemoReservado(c));
 
 const arbCorreo: fc.Arbitrary<CorreoPrueba> = fc.oneof(
   arbCorreoPermitido.map((correo) => ({ categoria: 'PERMITIDO' as const, correo })),

@@ -9,7 +9,7 @@
 // añadirá a este conjunto para comprobar que rechaza exactamente los mismos correos.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { validarAutoRegistro, type Universidad } from '@pasate/core';
+import { esCorreoDemoReservado, validarAutoRegistro, type Universidad } from '@pasate/core';
 import type { EntradaLog } from '../log';
 import { procesarPreRegistro } from './preRegistro';
 import type { EventoPreRegistro } from './tipos';
@@ -62,6 +62,8 @@ const arbMalformado = fc.oneof(
   fc.constant(''),
 );
 
+// Los correos de las Cuentas_Demo se rechazan con CORREO_RESERVADO (cubierto en
+// disparadores.test.ts); se excluyen para que la propiedad trate solo del dominio.
 const arbCorreo = fc
   .tuple(
     arbBorde,
@@ -73,7 +75,8 @@ const arbCorreo = fc
     ),
     arbBorde,
   )
-  .map(([a, c, b]) => `${a}${c}${b}`);
+  .map(([a, c, b]) => `${a}${c}${b}`)
+  .filter((c) => !esCorreoDemoReservado(c));
 
 /** Tope de 1 a 1000 y contador estrictamente por debajo. */
 const arbContadorBajoTope = fc

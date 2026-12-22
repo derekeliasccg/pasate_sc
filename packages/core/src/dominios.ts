@@ -46,8 +46,44 @@ export function universidadDeCorreo(correo: string): Universidad | null {
   return Object.hasOwn(DOMINIOS_PERMITIDOS, dominio) ? (DOMINIOS_PERMITIDOS[dominio] ?? null) : null;
 }
 
+/**
+ * Correos de las Cuentas_Demo que carga el Demo_Seed, por clave estable de cuenta. Es la única
+ * fuente de estos correos: `scripts/datos-demo.ts` los toma de aquí.
+ *
+ * Están reservados (revisión de Codex 9.7): si alguien se registrara por autoservicio con el
+ * correo de una organizadora antes de la primera carga, el seed encontraría ese usuario en
+ * Cognito y podría darle a su `sub` el Rol ORGANIZADOR. El Disparador_Preregistro y la
+ * Identidad_Local rechazan estos correos en el auto-registro; solo el seed
+ * (`PreSignUp_AdminCreateUser`) puede crearlos.
+ */
+export const CORREOS_CUENTAS_DEMO = Object.freeze({
+  orgEspol: 'valeria.ortiz@espol.demo.test',
+  orgUg: 'andres.villacis@ug.demo.test',
+  orgUcsg: 'paula.jaramillo@ucsg.demo.test',
+  estEspol1: 'mateo.cedeno@espol.demo.test',
+  estEspol2: 'camila.zambrano@espol.demo.test',
+  estUg1: 'lucia.mendoza@ug.demo.test',
+  estUg2: 'diego.alvarado@ug.demo.test',
+  estUcsg1: 'sofia.rivadeneira@ucsg.demo.test',
+  estUcsg2: 'joaquin.salazar@ucsg.demo.test',
+} as const);
+
+export type ClaveCuentaDemo = keyof typeof CORREOS_CUENTAS_DEMO;
+
+/** Conjunto de correos reservados, ya normalizados. */
+export const CORREOS_DEMO_RESERVADOS: ReadonlySet<string> = new Set(
+  Object.values(CORREOS_CUENTAS_DEMO).map((c) => c.trim().toLowerCase()),
+);
+
+/** `true` si el correo, normalizado, es el de una Cuenta_Demo. */
+export function esCorreoDemoReservado(correo: string): boolean {
+  return CORREOS_DEMO_RESERVADOS.has(normalizarCorreo(correo));
+}
+
+export const MENSAJE_CORREO_RESERVADO = 'Este correo está reservado para una cuenta de demostración. Usa otro correo.';
+
 /** Motivos de rechazo del correo de un auto-registro. */
-export type CodigoRechazoCorreo = 'DOMINIO_NO_PERMITIDO';
+export type CodigoRechazoCorreo = 'DOMINIO_NO_PERMITIDO' | 'CORREO_RESERVADO';
 
 export type ResultadoCorreoAutoRegistro =
   | { ok: true; universidad: Universidad }
@@ -58,7 +94,8 @@ export type ResultadoAutoRegistro =
   | { ok: false; codigo: CodigoRechazoCorreo | 'TOPE_REGISTROS'; mensaje: string };
 
 /**
- * Comprobaciones del correo de un auto-registro que no dependen del Tope_Registros. El
+ * Comprobaciones del correo de un auto-registro que no dependen del Tope_Registros: dominio en
+ * los Dominios_Permitidos y correo no reservado para una Cuenta_Demo. El
  * Disparador_Preregistro las ejecuta antes de reservar la plaza, para no gastar plazas en
  * registros que se iban a rechazar de todos modos.
  */
@@ -66,6 +103,9 @@ export function validarCorreoAutoRegistro(correo: string): ResultadoCorreoAutoRe
   const universidad = universidadDeCorreo(correo);
   if (universidad === null) {
     return { ok: false, codigo: 'DOMINIO_NO_PERMITIDO', mensaje: MENSAJE_DOMINIO_NO_PERMITIDO };
+  }
+  if (esCorreoDemoReservado(correo)) {
+    return { ok: false, codigo: 'CORREO_RESERVADO', mensaje: MENSAJE_CORREO_RESERVADO };
   }
   return { ok: true, universidad };
 }

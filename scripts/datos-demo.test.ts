@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { capacidadDeBolsa, cupoInterno, partesLocales, UNIVERSIDADES, validarEventoNuevo, type Universidad } from '@pasate/core';
-import { crearDatosDemo, ID_EVENTO } from './datos-demo';
+import {
+  capacidadDeBolsa,
+  CORREOS_CUENTAS_DEMO,
+  CORREOS_DEMO_RESERVADOS,
+  cupoInterno,
+  esCorreoDemoReservado,
+  partesLocales,
+  UNIVERSIDADES,
+  validarEventoNuevo,
+  type Universidad,
+} from '@pasate/core';
+import { crearDatosDemo, ID_CUENTA, ID_EVENTO } from './datos-demo';
 
 const AHORA = new Date('2026-12-15T17:30:00.000Z'); // 12:30 en Guayaquil
 const datos = crearDatosDemo(AHORA);
@@ -32,6 +42,16 @@ describe('crearDatosDemo', () => {
       expect(estudiantes.length).toBeGreaterThanOrEqual(2);
       expect(estudiantes.every((c) => c.clubId === undefined)).toBe(true);
     }
+  });
+
+  it('R4.3 los correos de las Cuentas_Demo son exactamente los reservados en el core', () => {
+    const correos = datos.cuentas.map((c) => c.correo);
+    expect(new Set(correos).size).toBe(correos.length);
+    expect([...correos].sort()).toEqual([...CORREOS_DEMO_RESERVADOS].sort());
+    for (const [clave, id] of Object.entries(ID_CUENTA)) {
+      expect(datos.cuentas.find((c) => c.sub === id)?.correo).toBe(CORREOS_CUENTAS_DEMO[clave as keyof typeof CORREOS_CUENTAS_DEMO]);
+    }
+    expect(correos.every(esCorreoDemoReservado)).toBe(true);
   });
 
   it('R4.2 carga clubes de al menos dos Tipos_Club distintos', () => {

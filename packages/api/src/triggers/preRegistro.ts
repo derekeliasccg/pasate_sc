@@ -1,9 +1,11 @@
 // Disparador_Preregistro de Cognito (Req. 2.2, 2.4, 2.13).
-// - `PreSignUp_SignUp`: valida el correo con `validarCorreoAutoRegistro` del core y, si pasa,
+// - `PreSignUp_SignUp`: valida el correo con `validarCorreoAutoRegistro` del core (dominio
+//   permitido y correo no reservado para una Cuenta_Demo, `CORREO_RESERVADO`) y, si pasa,
 //   reserva una plaza del Tope_Registros con una sola escritura condicional y atómica sobre
 //   `COUNTER#REGISTROS / TOTAL`. Si la plaza se reserva, confirma la Cuenta sin verificar el correo
 //   (`autoConfirmUser`, nunca `autoVerifyEmail`).
-// - `PreSignUp_AdminCreateUser` (seed): solo valida el dominio; no autoconfirma ni consume plaza.
+// - `PreSignUp_AdminCreateUser` (seed): solo valida el dominio, así que admite los correos
+//   reservados de las Cuentas_Demo; no autoconfirma ni consume plaza.
 // - Otros orígenes: devuelve el evento sin cambios.
 // Para rechazar, lanza `Error('<CODIGO>: <mensaje>')`; Cognito lo entrega a la web como
 // `UserLambdaValidationException` con ese texto.

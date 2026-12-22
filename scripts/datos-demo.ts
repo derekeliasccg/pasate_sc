@@ -2,7 +2,9 @@
 // la llaman con el instante de ejecución. Todo es ficticio: personas, clubes y enlaces.
 // Ningún club corresponde a una agrupación real y no se asume ninguna alianza.
 import {
+  CORREOS_CUENTAS_DEMO,
   instanteDesdeLocal,
+  type ClaveCuentaDemo,
   partesLocales,
   UNIVERSIDADES,
   type Club,
@@ -39,7 +41,9 @@ export const ID_CUENTA = {
   estUg2: 'demo-est-ug-2',
   estUcsg1: 'demo-est-ucsg-1',
   estUcsg2: 'demo-est-ucsg-2',
-} as const;
+} as const satisfies Record<ClaveCuentaDemo, string>;
+
+const CORREO = CORREOS_CUENTAS_DEMO;
 
 export const ID_EVENTO = {
   espolSoloPropia: 'demo-evt-espol-solo-propia',
@@ -132,15 +136,16 @@ function estudiante(
 
 function cuentas(): RegistroCuenta[] {
   return [
-    organizador(ID_CUENTA.orgEspol, 'ESPOL', 'valeria.ortiz@espol.demo.test', 'Valeria', 'Ortiz'),
-    organizador(ID_CUENTA.orgUg, 'UG', 'andres.villacis@ug.demo.test', 'Andrés', 'Villacís'),
-    organizador(ID_CUENTA.orgUcsg, 'UCSG', 'paula.jaramillo@ucsg.demo.test', 'Paula', 'Jaramillo'),
-    estudiante(ID_CUENTA.estEspol1, 'ESPOL', 'mateo.cedeno@espol.demo.test', 'Mateo', 'Cedeño', 'Ingeniería en Computación', 5, ['robótica']),
-    estudiante(ID_CUENTA.estEspol2, 'ESPOL', 'camila.zambrano@espol.demo.test', 'Camila', 'Zambrano', 'Ingeniería Mecatrónica', 3, ['diseño']),
-    estudiante(ID_CUENTA.estUg1, 'UG', 'lucia.mendoza@ug.demo.test', 'Lucía', 'Mendoza', 'Ingeniería en Sistemas', 4, ['electrónica', 'datos']),
-    estudiante(ID_CUENTA.estUg2, 'UG', 'diego.alvarado@ug.demo.test', 'Diego', 'Alvarado', 'Estadística', 6, ['datos']),
-    estudiante(ID_CUENTA.estUcsg1, 'UCSG', 'sofia.rivadeneira@ucsg.demo.test', 'Sofía', 'Rivadeneira', 'Diseño Gráfico', 2, ['ilustración']),
-    estudiante(ID_CUENTA.estUcsg2, 'UCSG', 'joaquin.salazar@ucsg.demo.test', 'Joaquín', 'Salazar', 'Arquitectura', 7, []),
+    // Los correos salen de `CORREOS_CUENTAS_DEMO` del core, que los reserva en el auto-registro.
+    organizador(ID_CUENTA.orgEspol, 'ESPOL', CORREO.orgEspol, 'Valeria', 'Ortiz'),
+    organizador(ID_CUENTA.orgUg, 'UG', CORREO.orgUg, 'Andrés', 'Villacís'),
+    organizador(ID_CUENTA.orgUcsg, 'UCSG', CORREO.orgUcsg, 'Paula', 'Jaramillo'),
+    estudiante(ID_CUENTA.estEspol1, 'ESPOL', CORREO.estEspol1, 'Mateo', 'Cedeño', 'Ingeniería en Computación', 5, ['robótica']),
+    estudiante(ID_CUENTA.estEspol2, 'ESPOL', CORREO.estEspol2, 'Camila', 'Zambrano', 'Ingeniería Mecatrónica', 3, ['diseño']),
+    estudiante(ID_CUENTA.estUg1, 'UG', CORREO.estUg1, 'Lucía', 'Mendoza', 'Ingeniería en Sistemas', 4, ['electrónica', 'datos']),
+    estudiante(ID_CUENTA.estUg2, 'UG', CORREO.estUg2, 'Diego', 'Alvarado', 'Estadística', 6, ['datos']),
+    estudiante(ID_CUENTA.estUcsg1, 'UCSG', CORREO.estUcsg1, 'Sofía', 'Rivadeneira', 'Diseño Gráfico', 2, ['ilustración']),
+    estudiante(ID_CUENTA.estUcsg2, 'UCSG', CORREO.estUcsg2, 'Joaquín', 'Salazar', 'Arquitectura', 7, []),
   ];
 }
 

@@ -1,5 +1,5 @@
-// Seed de AWS sin red: `mapearSubs` y las llamadas a un Cognito simulado.
-// La escritura en DynamoDB y el reset se prueban contra DynamoDB Local en
+// Seed de AWS sin red: `mapearSubs`, la procedencia de las Cuentas_Demo y las llamadas a un
+// Cognito simulado. La escritura en DynamoDB y el reset se prueban contra DynamoDB Local en
 // `test/seed-aws.integracion.test.ts`.
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,9 +7,18 @@ import {
   AdminGetUserCommand,
   AdminSetUserPasswordCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
+import { cuentaAItem } from '@pasate/api/items';
 import { crearDatosDemo, ID_CUENTA, ID_EVENTO } from '../datos-demo';
 import { CognitoFalso } from '../test/apoyo/cognitoFalso';
-import { asegurarUsuariosDemo, listarUsuariosNoDemo, mapearSubs } from './seed-aws';
+import {
+  ColisionCuentaDemo,
+  crearUsuariosDemo,
+  fijarContrasenasDemo,
+  listarUsuariosNoDemo,
+  mapearSubs,
+  motivoIncoherencia,
+  subDeCorreo,
+} from './seed-aws';
 import { itemsDelSeed } from './seed-local';
 
 const AHORA = new Date('2026-12-15T17:30:00.000Z');
@@ -17,6 +26,7 @@ const CONTRASENA = 'prueba-seed-aws-2026';
 const POOL = 'us-east-1_SeedPrueba';
 const datos = crearDatosDemo(AHORA);
 const mapaDe = () => new Map(datos.cuentas.map((c, i) => [c.sub, `cognito-sub-${i}`]));
+const organizadora = datos.cuentas.find((c) => c.sub === ID_CUENTA.orgEspol)!;
 
 describe('mapearSubs', () => {
   it('R4.4 sustituye los sub del dataset por los de Cognito en cuentas y reservas y descarta LOCALAUTH#', async () => {
@@ -56,11 +66,35 @@ describe('mapearSubs', () => {
   });
 });
 
+describe('motivoIncoherencia', () => {
+  const sub = 'sub-real';
+  const coherente = cuentaAItem({ ...organizadora, sub });
+
+  it('R4.4 acepta solo un Registro_Cuenta demo del seed con el mismo correo, Rol, Universidad y Club', () => {
+    expect(motivoIncoherencia(coherente, sub, organizadora)).toBeNull();
+    expect(motivoIncoherencia({ ...coherente, correo: organizadora.correo.toUpperCase() }, sub, organizadora)).toBeNull();
+  });
+
+  it.each([
+    ['sin registro', undefined, /no hay Registro_Cuenta/],
+    ['creado por registro', { ...coherente, creadoPorRegistro: true }, /auto-registro/],
+    ['sin marca demo', { ...coherente, esDemo: false }, /demo/],
+    ['otro rol', { ...coherente, rol: 'ESTUDIANTE' }, /Rol/],
+    ['otro club', { ...coherente, clubId: 'otro-club' }, /Club/],
+    ['sin club', { ...coherente, clubId: undefined }, /Club/],
+    ['otra universidad', { ...coherente, universidad: 'UG' }, /Universidad/],
+    ['otro correo', { ...coherente, correo: 'otra@espol.demo.test' }, /correo/],
+    ['otro sub', { ...coherente, sub: 'otro' }, /sub/],
+  ])('R4.4 rechaza un Registro_Cuenta %s', (_caso, item, motivo) => {
+    expect(motivoIncoherencia(item, sub, organizadora)).toMatch(motivo);
+  });
+});
+
 describe('Cuentas_Demo en Cognito', () => {
-  it('R4.4 AdminCreateUser con SUPPRESS y contraseña permanente; no imprime la contraseña', async () => {
+  it('R4.4 AdminCreateUser con SUPPRESS y contraseña permanente', async () => {
     const cognito = new CognitoFalso(POOL, 'cliente');
-    const lineas: string[] = [];
-    const mapa = await asegurarUsuariosDemo(cognito, POOL, datos.cuentas, CONTRASENA, (l) => lineas.push(l));
+    const mapa = await crearUsuariosDemo(cognito, POOL, datos.cuentas);
+    await fijarContrasenasDemo(cognito, POOL, datos.cuentas, CONTRASENA);
 
     expect(mapa.size).toBe(datos.cuentas.length);
     const creaciones = cognito.llamadas.filter((l) => l.comando === AdminCreateUserCommand.name);
@@ -81,21 +115,27 @@ describe('Cuentas_Demo en Cognito', () => {
       expect(mapa.get(c.sub)).toBe(u?.sub);
       expect(u).toMatchObject({ contrasena: CONTRASENA, permanente: true });
     }
-    expect(lineas.join('\n')).not.toContain(CONTRASENA);
   });
 
-  it('R4.4 si la cuenta ya existe continúa, conserva su sub y vuelve a fijar la contraseña', async () => {
+  it('R4.4 si el correo apareció en Cognito, crearUsuariosDemo se detiene sin adoptar ese usuario', async () => {
     const cognito = new CognitoFalso(POOL, 'cliente');
-    const primero = await asegurarUsuariosDemo(cognito, POOL, datos.cuentas, CONTRASENA);
-    const segundo = await asegurarUsuariosDemo(cognito, POOL, datos.cuentas, `${CONTRASENA}-otra1`);
-    expect(segundo).toEqual(primero);
-    expect(cognito.usuarios.size).toBe(datos.cuentas.length);
-    expect([...cognito.usuarios.values()].every((u) => u.contrasena === `${CONTRASENA}-otra1`)).toBe(true);
+    const intruso = cognito.registrar(organizadora.correo, 'clave-ajena-2026');
+    await expect(crearUsuariosDemo(cognito, POOL, [organizadora])).rejects.toBeInstanceOf(ColisionCuentaDemo);
+    expect(cognito.usuarios.size).toBe(1);
+    expect(cognito.usuarios.get(intruso.sub)?.contrasena).toBe('clave-ajena-2026');
+  });
+
+  it('R4.4 subDeCorreo devuelve undefined si el correo no existe y el sub si existe, solo con lecturas', async () => {
+    const cognito = new CognitoFalso(POOL, 'cliente');
+    expect(await subDeCorreo(cognito, POOL, organizadora.correo)).toBeUndefined();
+    const u = cognito.registrar(organizadora.correo);
+    expect(await subDeCorreo(cognito, POOL, organizadora.correo.toUpperCase())).toBe(u.sub);
+    expect(new Set(cognito.llamadas.map((l) => l.comando))).toEqual(new Set([AdminGetUserCommand.name]));
   });
 
   it('R4.11 lista solo los usuarios que no son Cuentas_Demo, con paginación', async () => {
     const cognito = new CognitoFalso(POOL, 'cliente');
-    await asegurarUsuariosDemo(cognito, POOL, datos.cuentas, CONTRASENA);
+    await crearUsuariosDemo(cognito, POOL, datos.cuentas);
     const registrados = Array.from({ length: 70 }, (_, i) => cognito.registrar(`registrado.${i}@ug.demo.test`).sub);
     const demo = new Set(datos.cuentas.map((c) => c.correo));
     expect((await listarUsuariosNoDemo(cognito, POOL, demo)).sort()).toEqual(registrados.sort());

@@ -8,10 +8,10 @@ import { crearClienteDocumento } from '@pasate/api/config';
 import { RepositorioDynamo } from '@pasate/api/dynamo';
 import { contadorRegistrosAItem, cuentaAItem } from '@pasate/api/items';
 import { borrarTabla, crearTablaSiNoExiste } from '@pasate/api/tabla';
-import type { Evento } from '@pasate/core';
+import { CORREOS_CUENTAS_DEMO, registroDesdeAutoRegistro, type Evento, type RegistroCuenta } from '@pasate/core';
 import { crearDatosDemo, ID_CUENTA, ID_EVENTO } from '../datos-demo';
 import { crearClienteLocal, endpointLocal } from '../lib/local';
-import { restablecerAws, sembrarAws, type DependenciasSeedAws } from '../lib/seed-aws';
+import { ColisionCuentaDemo, restablecerAws, sembrarAws, type DependenciasSeedAws } from '../lib/seed-aws';
 import { CognitoFalso } from './apoyo/cognitoFalso';
 
 const tabla = `PasateSeedAwsPrueba-${Date.now()}-${randomUUID().slice(0, 8)}`;
@@ -37,6 +37,16 @@ async function estado(): Promise<ItemTabla[]> {
   return items.sort((a, b) => `${a.PK}|${a.SK}`.localeCompare(`${b.PK}|${b.SK}`));
 }
 const subDe = (correo: string) => [...cognito.usuarios.values()].find((u) => u.correo === correo)?.sub;
+const CORREO_ORG = CORREOS_CUENTAS_DEMO.orgEspol;
+
+/** Registro_Cuenta que crearía la post-confirmación para un auto-registro con ese correo. */
+function estudianteRegistrado(sub: string, correo: string): RegistroCuenta {
+  return { ...registroDesdeAutoRegistro(sub, correo, 'Intrusa', 'Registrada') };
+}
+
+/** `true` si todas las llamadas a Cognito son de solo lectura. */
+const LECTURAS = new Set(['AdminGetUserCommand', 'ListUsersCommand']);
+const soloLecturas = (llamadas: ReadonlyArray<{ comando: string }>) => llamadas.every((l) => LECTURAS.has(l.comando));
 
 beforeAll(async () => {
   cliente = crearClienteLocal(endpointLocal());
@@ -83,27 +93,23 @@ describe('seed y reset de AWS (Cognito simulado + DynamoDB Local)', () => {
     await doc.send(new PutCommand({ TableName: tabla, Item: contadorRegistrosAItem(0) }));
   });
 
-  it('R4.4 sobrescribe un Registro_Cuenta de Estudiante que ocupaba el sub de una Cuenta_Demo', async () => {
-    const sub = subDe('valeria.ortiz@espol.demo.test') as string;
+  it('R4.4 si el sub de una organizadora tiene un Registro_Cuenta de auto-registro, seed y reset abortan sin escribir', async () => {
+    const sub = subDe(CORREO_ORG) as string;
     const org = inicial.find((i) => i.PK === `USER#${sub}`);
-    await doc.send(
-      new PutCommand({
-        TableName: tabla,
-        Item: cuentaAItem({
-          sub,
-          universidad: 'ESPOL',
-          rol: 'ESTUDIANTE',
-          correo: 'valeria.ortiz@espol.demo.test',
-          nombre: 'Valeria',
-          apellido: 'Ortiz',
-          intereses: [],
-          esDemo: false,
-          creadoPorRegistro: true,
-        }),
-      }),
-    );
-    await sembrarAws(deps(), { ahora: AHORA, contrasena: CONTRASENA });
-    expect((await estado()).find((i) => i.PK === `USER#${sub}`)).toEqual(org);
+    await doc.send(new PutCommand({ TableName: tabla, Item: cuentaAItem(estudianteRegistrado(sub, CORREO_ORG)) }));
+    const antes = await estado();
+    const contrasenaAntes = cognito.usuarios.get(sub)?.contrasena;
+
+    const desde = cognito.llamadas.length;
+    await expect(sembrarAws(deps(), { ahora: AHORA, contrasena: CONTRASENA })).rejects.toThrow(ColisionCuentaDemo);
+    await expect(restablecerAws(deps(), { ahora: AHORA, contrasena: CONTRASENA })).rejects.toThrow(/no se modificó nada/i);
+    expect(soloLecturas(cognito.llamadas.slice(desde))).toBe(true);
+    expect(await estado()).toEqual(antes);
+    expect(cognito.usuarios.get(sub)?.contrasena).toBe(contrasenaAntes);
+    expect(antes.find((i) => i.PK === `USER#${sub}`)).toMatchObject({ rol: 'ESTUDIANTE' });
+
+    // Vuelve al estado coherente para las pruebas siguientes.
+    await doc.send(new PutCommand({ TableName: tabla, Item: org }));
   });
 
   it('R4.11 el reset borra solo los usuarios no demo de Cognito, vacía la tabla y vuelve a sembrar', async () => {
@@ -137,7 +143,9 @@ describe('seed y reset de AWS (Cognito simulado + DynamoDB Local)', () => {
     const subsDemo = datos.cuentas.map((c) => subDe(c.correo));
     const r = await restablecerAws(deps(), { ahora: AHORA, contrasena: CONTRASENA });
     expect(r.usuariosBorrados).toBe(1);
-    expect(r.borrados).toBe(modificado.length);
+    // La cuenta registrada, el evento nuevo y su reserva; el evento demo se sobrescribe en su sitio.
+    expect(r.borrados).toBe(modificado.length - inicial.length);
+    expect(r.borrados).toBe(3);
     expect(cognito.usuarios.has(registrado.sub)).toBe(false);
     expect(datos.cuentas.map((c) => subDe(c.correo))).toEqual(subsDemo);
     expect(await estado()).toEqual(inicial);
@@ -149,5 +157,63 @@ describe('seed y reset de AWS (Cognito simulado + DynamoDB Local)', () => {
     await expect(restablecerAws(deps(), { ahora: AHORA, contrasena: 'corta' })).rejects.toThrow(/10 caracteres/);
     expect(cognito.llamadas.length).toBe(antes);
     expect(await estado()).toEqual(inicial);
+  });
+});
+
+describe('colisión de correo demo antes de la primera carga (Cognito simulado + DynamoDB Local)', () => {
+  // Pool y tabla propios: una estudiante se registró por autoservicio con el correo de la
+  // organizadora de ESPOL antes del primer seed, y la post-confirmación creó su Registro_Cuenta.
+  const tablaColision = `${tabla}-colision`;
+  const pool = 'us-east-1_SeedAws2';
+  const cognitoColision = new CognitoFalso(pool, 'cliente');
+  const depsColision = (): DependenciasSeedAws => ({ cognito: cognitoColision, doc, userPoolId: pool, tabla: tablaColision });
+  let intruso: { sub: string };
+
+  beforeAll(async () => {
+    await crearTablaSiNoExiste(cliente, tablaColision);
+    intruso = cognitoColision.registrar(CORREO_ORG, 'clave-de-la-intrusa-1');
+    await doc.send(new PutCommand({ TableName: tablaColision, Item: cuentaAItem(estudianteRegistrado(intruso.sub, CORREO_ORG)) }));
+  });
+  afterAll(async () => {
+    await borrarTabla(cliente, tablaColision).catch(() => undefined);
+  });
+
+  async function itemsColision(): Promise<Record<string, unknown>[]> {
+    const r = await doc.send(new ScanCommand({ TableName: tablaColision, ConsistentRead: true }));
+    return r.Items ?? [];
+  }
+
+  it('R4.4 el seed aborta sin crear usuarios, sin cambiar contraseñas y sin escribir la tabla', async () => {
+    const antes = await itemsColision();
+    await expect(sembrarAws(depsColision(), { ahora: AHORA, contrasena: CONTRASENA })).rejects.toThrow(ColisionCuentaDemo);
+    expect(soloLecturas(cognitoColision.llamadas)).toBe(true);
+    expect(cognitoColision.usuarios.size).toBe(1);
+    expect(cognitoColision.usuarios.get(intruso.sub)?.contrasena).toBe('clave-de-la-intrusa-1');
+    expect(await itemsColision()).toEqual(antes);
+  });
+
+  it('R4.11 el reset aborta antes de borrar usuarios o ítems', async () => {
+    const antes = await itemsColision();
+    const desde = cognitoColision.llamadas.length;
+    await expect(restablecerAws(depsColision(), { ahora: AHORA, contrasena: CONTRASENA })).rejects.toThrow(
+      /demo-org-espol.*auto-registro/,
+    );
+    expect(soloLecturas(cognitoColision.llamadas.slice(desde))).toBe(true);
+    expect(cognitoColision.usuarios.has(intruso.sub)).toBe(true);
+    expect(await itemsColision()).toEqual(antes);
+  });
+
+  it('R4.4 ese sub nunca obtiene el Rol ORGANIZADOR, y tras borrar el usuario el seed crea la organizadora con otro sub', async () => {
+    expect((await itemsColision()).find((i) => i.PK === `USER#${intruso.sub}`)).toMatchObject({ rol: 'ESTUDIANTE' });
+
+    // Resolución manual: se revisa y borra el usuario en Cognito; el reset borra su registro ajeno.
+    cognitoColision.usuarios.delete(intruso.sub);
+    await restablecerAws(depsColision(), { ahora: AHORA, contrasena: CONTRASENA });
+
+    const items = await itemsColision();
+    expect(items.some((i) => i.PK === `USER#${intruso.sub}`)).toBe(false);
+    const nueva = [...cognitoColision.usuarios.values()].find((u) => u.correo === CORREO_ORG);
+    expect(nueva?.sub).not.toBe(intruso.sub);
+    expect(items.find((i) => i.PK === `USER#${nueva?.sub}`)).toMatchObject({ rol: 'ORGANIZADOR', esDemo: true, creadoPorRegistro: false });
   });
 });

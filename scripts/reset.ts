@@ -2,8 +2,9 @@
 // Uso: npm run reset:local        (requiere `npm run local:db` y PASATE_DEMO_PASSWORD)
 //      npm run reset:aws [-- --si] (requiere `npm run deploy`, credenciales de AWS y PASATE_DEMO_PASSWORD)
 // Local: borra todo lo que hay en la tabla local y vuelve a cargar el seed con fechas nuevas.
-// AWS: muestra la cuenta, la tabla y el User Pool y pide confirmación (salvo `--si`); luego borra
-// de Cognito los usuarios que no son Cuentas_Demo, vacía la tabla y vuelve a sembrar.
+// AWS: muestra la cuenta, la tabla y el User Pool y pide confirmación (salvo `--si`); comprueba la
+// procedencia de las Cuentas_Demo antes de borrar nada (ver `lib/seed-aws.ts`), borra de Cognito
+// los usuarios que no son Cuentas_Demo, borra de la tabla lo que no es del seed y vuelve a sembrar.
 import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { crearClienteDocumento, crearClienteDynamo } from '@pasate/api/config';
 import { confirmar, prepararAws, tieneOpcionSi } from './lib/aws';

@@ -3,7 +3,7 @@
 // `test/disparadores.integracion.test.ts`.
 import { describe, expect, it } from 'vitest';
 import type { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import type { RegistroCuenta } from '@pasate/core';
+import { CORREOS_CUENTAS_DEMO, MENSAJE_CORREO_RESERVADO, type RegistroCuenta } from '@pasate/core';
 import type { EntradaLog } from '../log';
 import {
   esErrorTransitorio,
@@ -163,6 +163,25 @@ describe('Disparador_Preregistro', () => {
     await expect(
       procesarPreRegistro(eventoPre('PreSignUp_AdminCreateUser', 'org@ucsg.edu.ec'), deps),
     ).rejects.toThrow(/^DOMINIO_NO_PERMITIDO: /);
+  });
+
+  it('R2.11 PreSignUp_SignUp con el correo de una Cuenta_Demo se rechaza con CORREO_RESERVADO sin consumir plaza', async () => {
+    const { deps, estado } = depsPre(0);
+    for (const correo of Object.values(CORREOS_CUENTAS_DEMO)) {
+      const evento = eventoPre('PreSignUp_SignUp', correo.toUpperCase());
+      await expect(procesarPreRegistro(evento, deps)).rejects.toThrow(`CORREO_RESERVADO: ${MENSAJE_CORREO_RESERVADO}`);
+      expect(evento.response.autoConfirmUser).toBe(false);
+    }
+    expect(estado.llamadas).toBe(0);
+    expect(estado.contador).toBe(0);
+  });
+
+  it('R4.1 PreSignUp_AdminCreateUser (seed) admite el correo de una Cuenta_Demo', async () => {
+    const { deps, estado } = depsPre(0);
+    const evento = eventoPre('PreSignUp_AdminCreateUser', CORREOS_CUENTAS_DEMO.orgEspol);
+    await expect(procesarPreRegistro(evento, deps)).resolves.toBe(evento);
+    expect(evento.response.autoConfirmUser).toBe(false);
+    expect(estado.llamadas).toBe(0);
   });
 
   it('R2.4 otros orígenes devuelven el evento sin cambios', async () => {

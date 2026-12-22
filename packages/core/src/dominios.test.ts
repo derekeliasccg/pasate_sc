@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CORREOS_CUENTAS_DEMO,
   DOMINIOS_PERMITIDOS,
+  esCorreoDemoReservado,
   interpretarTopeRegistros,
+  MENSAJE_CORREO_RESERVADO,
   MENSAJE_DOMINIO_NO_PERMITIDO,
   MENSAJE_TOPE_REGISTROS,
   registroDesdeAutoRegistro,
   TOPE_REGISTROS_POR_DEFECTO,
   universidadDeCorreo,
   validarAutoRegistro,
+  validarCorreoAutoRegistro,
 } from './dominios';
 import { ErrorPasate } from './errores';
 
@@ -57,6 +61,20 @@ describe('validarAutoRegistro', () => {
       mensaje: MENSAJE_DOMINIO_NO_PERMITIDO,
     });
     expect(MENSAJE_DOMINIO_NO_PERMITIDO).toBe('Usa un correo @espol.demo.test, @ug.demo.test o @ucsg.demo.test.');
+  });
+
+  it('R2.11 rechaza el correo de una Cuenta_Demo con CORREO_RESERVADO, sin importar mayúsculas ni bordes', () => {
+    for (const correo of Object.values(CORREOS_CUENTAS_DEMO)) {
+      expect(validarAutoRegistro(`  ${correo.toUpperCase()} `, 0, 300)).toEqual({
+        ok: false,
+        codigo: 'CORREO_RESERVADO',
+        mensaje: MENSAJE_CORREO_RESERVADO,
+      });
+      expect(validarCorreoAutoRegistro(correo)).toMatchObject({ ok: false, codigo: 'CORREO_RESERVADO' });
+    }
+    expect(esCorreoDemoReservado('Valeria.Ortiz@ESPOL.demo.test')).toBe(true);
+    expect(esCorreoDemoReservado('valeria.ortiz2@espol.demo.test')).toBe(false);
+    expect(validarCorreoAutoRegistro('valeria.ortiz2@espol.demo.test')).toEqual({ ok: true, universidad: 'ESPOL' });
   });
 
   it('R2.13 tope en el límite: contador = tope − 1 admite y contador = tope rechaza', () => {
