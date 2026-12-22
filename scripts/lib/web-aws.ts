@@ -5,8 +5,35 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { CreateDeploymentCommand, GetJobCommand, StartDeploymentCommand } from '@aws-sdk/client-amplify';
-import { zipSync, type Zippable } from 'fflate';
+import { strFromU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { Enviador } from './aws';
+
+const META_POLITICA = /<meta http-equiv="Content-Security-Policy" content="([^"]*)"/g;
+
+/** Entidades que Vite usa al serializar atributos (`'` se escribe `&#39;`). */
+function decodificarAtributo(valor: string): string {
+  return valor.replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+}
+
+/**
+ * Comprueba, antes de publicar, que el `index.html` del zip trae el meta CSP del build
+ * (packages/web/src/csp.ts) con `connect-src` exactamente igual a `'self'`, el origen de la API de
+ * la pila y Cognito de la región (Req. 16.11). La cabecera de Amplify admite cualquier execute-api
+ * de la región; la restricción final depende de este meta, así que sin él no se publica.
+ */
+export function verificarPoliticaConexion(zip: Uint8Array, destino: { apiUrl: string; region: string }): void {
+  const archivos = unzipSync(zip, { filter: (f) => f.name === 'index.html' });
+  const indice = archivos['index.html'];
+  if (!indice) throw new Error('El zip de la web no tiene index.html.');
+  const politicas = [...strFromU8(indice).matchAll(META_POLITICA)].map((m) => decodificarAtributo(m[1] ?? ''));
+  const esperada = `connect-src 'self' ${new URL(destino.apiUrl).origin} https://cognito-idp.${destino.region}.amazonaws.com`;
+  if (politicas.length !== 1 || politicas[0] !== esperada) {
+    throw new Error(
+      `El index.html del build no trae la política de conexión esperada (${esperada}). ` +
+        'Revisa packages/web/.env.production.local y vuelve a ejecutar el build.',
+    );
+  }
+}
 
 /**
  * Comprime el contenido de `dir` (no la carpeta) en un zip: `index.html` queda en la raíz y las

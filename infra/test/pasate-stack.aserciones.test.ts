@@ -386,7 +386,7 @@ describe('PasateStack: Servicio_Identidad', () => {
 });
 
 describe('PasateStack: Amplify Hosting', () => {
-  it('R16.11 las cabeceras de Amplify incluyen CSP sin incrustación, HSTS, nosniff, DENY y Referrer-Policy', () => {
+  it('R16.11 las cabeceras de Amplify incluyen la CSP base sin incrustación, HSTS, nosniff, DENY y Referrer-Policy', () => {
     t.resourceCountIs('AWS::Amplify::App', 1);
     const app = recursos[ID.app]!.Properties;
     const cabeceras: string = app.CustomHeaders;
@@ -401,7 +401,10 @@ describe('PasateStack: Amplify Hosting', () => {
       expect.arrayContaining(["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'"]),
     );
     expect(csp).not.toMatch(/unsafe-inline|unsafe-eval/);
-    // Desviación documentada en pasate-stack.ts: comodín de execute-api limitado a la región.
+    // Base documentada en pasate-stack.ts: la cabecera no puede nombrar la API sin un ciclo y admite
+    // cualquier execute-api de la región. La restricción final a la API exacta la da el meta CSP del
+    // build de la web: packages/web/src/csp.build.test.ts ("R16.11 en modo cognito el index.html
+    // limita connect-src a la API exacta…") y scripts/lib/web-aws.test.ts (deploy-web no publica sin él).
     expect(directivas.find((d) => d.startsWith('connect-src'))).toBe(
       "connect-src 'self' https://*.execute-api.us-east-1.amazonaws.com https://cognito-idp.us-east-1.amazonaws.com",
     );

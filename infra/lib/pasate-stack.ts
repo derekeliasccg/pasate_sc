@@ -6,9 +6,13 @@
 //   y el pool de las funciones, sin ciclo.
 // - Lambda de la API → cliente del pool (`PASATE_CLIENTE_ID`) y app de Amplify (`PASATE_ORIGEN_WEB`).
 // - HTTP API → app de Amplify (CORS con el origen exacto `https://main.<appId>.amplifyapp.com`).
-// - App de Amplify → NO depende de la HTTP API: si la CSP llevara la URL exacta de la API habría
-//   un ciclo (Api → App por CORS, App → Api por CSP). Por eso `connect-src` admite
-//   `https://*.execute-api.<región>.amazonaws.com`. CORS (Req. 1.13) sí queda con el origen exacto.
+// - App de Amplify → NO depende de la HTTP API: si la cabecera CSP llevara la URL exacta de la API
+//   habría un ciclo (Api → App por CORS, App → Api por CSP). Por eso la cabecera es la base y su
+//   `connect-src` admite `https://*.execute-api.<región>.amazonaws.com`. La restricción final la da
+//   el `<meta http-equiv="Content-Security-Policy">` que el build de la web inserta en `index.html`
+//   con la ApiUrl exacta (packages/web/src/csp.ts; deploy-web no publica sin él): el navegador
+//   exige ambas políticas, así que la `connect-src` efectiva es `'self'`, esta API y Cognito.
+//   `frame-ancestors` no funciona en un meta y queda solo aquí. CORS (Req. 1.13) usa el origen exacto.
 import { fileURLToPath } from 'node:url';
 import {
   CfnOutput,
@@ -61,7 +65,10 @@ export const REGLA_SPA = {
   status: '200',
 } as const;
 
-/** Content-Security-Policy de la web (Req. 16.11). Ver el comentario inicial sobre `connect-src`. */
+/**
+ * Content-Security-Policy base de la web (Req. 16.11). Ver el comentario inicial: el meta del
+ * build restringe `connect-src` a la API exacta.
+ */
 export function politicaContenido(region: string): string {
   return [
     "default-src 'self'",

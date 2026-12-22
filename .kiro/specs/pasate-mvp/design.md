@@ -343,13 +343,22 @@ Una pila `PasateStack` (demo; sin protección de terminación para permitir `cdk
 | `NodejsFunction` x3 | Node.js 22, arm64, esbuild, `LogGroup` propio con retención de 14 días. API: 512 MB, 10 s. Triggers: 256 MB, 5 s |
 | IAM | API: `GetItem`, `PutItem`, `UpdateItem`, `Query`, `BatchGetItem`, `Scan` y `TransactWriteItems` (implícito en las acciones) sobre la tabla y sus índices. Pre-registro: `UpdateItem` con `dynamodb:LeadingKeys = COUNTER#REGISTROS`. Post-confirmación: `PutItem` con `LeadingKeys` en `USER#*` |
 | `apigwv2.HttpApi` | `HttpJwtAuthorizer` (emisor del pool, audiencia = client id) como autorizador por defecto, salvo `GET /salud`; CORS solo para el dominio de Amplify; `$default` con throttling (tasa 20 rps, ráfaga 40); logs de acceso sin IP de origen |
-| `amplify.CfnApp` + `CfnBranch main` | Plataforma `WEB`; regla SPA (`/<*>` → `/index.html` 200 para rutas sin extensión); `customHeaders` con CSP (`default-src 'self'; connect-src 'self' <api> https://cognito-idp.us-east-1.amazonaws.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`), HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy` |
+| `amplify.CfnApp` + `CfnBranch main` | Plataforma `WEB`; regla SPA (`/<*>` → `/index.html` 200 para rutas sin extensión); `customHeaders` con la CSP base (`default-src 'self'; connect-src 'self' https://*.execute-api.us-east-1.amazonaws.com https://cognito-idp.us-east-1.amazonaws.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`), HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy`. La `connect-src` exacta la da el meta CSP del build (ver abajo) |
 | `cloudwatch.Alarm` x2 + `sns.Topic` | API `5xx` ≥ 1 en 5 min y `Errors` de Lambda ≥ 1 en 5 min. Suscripción de correo desde el contexto `alertEmail`, que no se guarda en el repo |
 | `budgets.CfnBudget` | Mensual de costo, `presupuestoUsd` (5 por defecto), notificación `ACTUAL > 80 %` al mismo correo |
 | `Tags.of(app)` | `Proyecto=Pasate`, `Entorno=<contexto>` |
 | Salidas | `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `AmplifyAppId`, `WebUrl`, `TableName` |
 
-El origen de Amplify (`https://main.<appId>.amplifyapp.com`) se arma con tokens de la misma pila, tanto para CORS como para la CSP.
+El origen de Amplify (`https://main.<appId>.amplifyapp.com`) se arma con tokens de la misma pila para el CORS de la HTTP API.
+
+**CSP en dos capas.** Si la cabecera CSP de Amplify nombrara la URL de la API habría un ciclo en la pila: la HTTP API depende de la app de Amplify (origen de CORS) y la app dependería de la API. Por eso:
+
+- La cabecera de Amplify (CDK) es la base: todas las directivas, incluida `frame-ancestors 'none'`, que no funciona en un meta, y una `connect-src` que admite cualquier execute-api de la región.
+- El build de la web (plugin de `vite.config.ts`, `src/csp.ts`) inserta al inicio de `index.html` un `<meta http-equiv="Content-Security-Policy">` que solo declara `connect-src`. En modo cognito incluye `'self'`, el origen exacto de `VITE_API_URL` y `https://cognito-idp.<región>.amazonaws.com`. En modo local, solo `'self'` (con el proxy `/api`; si `VITE_API_URL` local es absoluta, también su origen). El servidor de desarrollo de Vite no lo inserta.
+- Con dos políticas el navegador exige ambas, así que la `connect-src` efectiva es la intersección: `'self'`, la API de esta pila y Cognito.
+- `scripts/deploy-web.ts` comprueba que el `index.html` del zip trae ese meta con la `ApiUrl` de las salidas y no publica si falta.
+
+Se descartaron dos alternativas. Separar la API en otra pila no rompe el ciclo, porque el CORS de la API sigue necesitando el dominio de Amplify y la CSP la URL de la API. Ajustar las cabeceras de Amplify después del despliegue con un recurso personalizado o desde la consola deja la configuración real distinta de la plantilla (drift).
 
 ### Scripts
 

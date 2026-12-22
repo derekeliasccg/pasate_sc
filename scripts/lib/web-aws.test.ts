@@ -4,8 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CreateDeploymentCommand, GetJobCommand, StartDeploymentCommand } from '@aws-sdk/client-amplify';
-import { strFromU8, unzipSync } from 'fflate';
-import { comprimirDirectorio, publicarEnAmplify, type DependenciasPublicarWeb } from './web-aws';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { variablesDesdeSalidas } from '../generar-env-web';
+import { ejecutarNpm } from './proceso';
+import { RAIZ_REPO } from './salidas';
+import { comprimirDirectorio, publicarEnAmplify, verificarPoliticaConexion, type DependenciasPublicarWeb } from './web-aws';
 
 let dist: string;
 beforeAll(async () => {
@@ -47,6 +50,54 @@ describe('comprimirDirectorio', () => {
 
   it('R16.2 falla si el build no generó index.html', async () => {
     await expect(comprimirDirectorio(join(dist, 'assets'))).rejects.toThrow(/index\.html/);
+  });
+});
+
+describe('verificarPoliticaConexion', () => {
+  const DESTINO_API = { apiUrl: 'https://abc123defg.execute-api.us-east-1.amazonaws.com', region: 'us-east-1' };
+
+  // Mismo build que ejecuta deploy-web (`npm run build -w @pasate/web`), con las variables
+  // ficticias del modo cognito en el entorno (tienen prioridad sobre los .env de la web) y otra
+  // carpeta de salida para no tocar `packages/web/dist`.
+  it('R16.11 el zip de deploy-web incluye el index.html con el meta CSP de la API exacta', async () => {
+    // Ruta relativa a packages/web con caracteres simples (ejecutarNpm valida los argumentos).
+    const relativa = `../../node_modules/.cache/pasate-web-csp-${process.pid}`;
+    const salida = join(RAIZ_REPO, 'node_modules', '.cache', `pasate-web-csp-${process.pid}`);
+    try {
+      await ejecutarNpm(['run', 'build', '-w', '@pasate/web', '--', '--outDir', relativa, '--emptyOutDir'], RAIZ_REPO, {
+        ...process.env,
+        ...variablesDesdeSalidas({
+          ApiUrl: DESTINO_API.apiUrl,
+          UserPoolId: 'us-east-1_Ficticio01',
+          UserPoolClientId: '1a2b3c4d5e6f7g8h9i0jklmnop',
+          Region: 'us-east-1',
+        }),
+      });
+      const zip = await comprimirDirectorio(salida);
+      // Vite escribe las comillas simples del atributo como `&#39;`.
+      const indice = strFromU8(unzipSync(zip)['index.html'] as Uint8Array).replaceAll('&#39;', "'");
+      expect(indice).toContain(
+        `<meta http-equiv="Content-Security-Policy" content="connect-src 'self' ${DESTINO_API.apiUrl} https://cognito-idp.us-east-1.amazonaws.com"`,
+      );
+      expect(() => verificarPoliticaConexion(zip, DESTINO_API)).not.toThrow();
+      // Otra API de la región no pasa la comprobación.
+      expect(() =>
+        verificarPoliticaConexion(zip, { ...DESTINO_API, apiUrl: 'https://otra000000.execute-api.us-east-1.amazonaws.com' }),
+      ).toThrow(/política de conexión/);
+    } finally {
+      await rm(salida, { recursive: true, force: true });
+    }
+  }, 180_000);
+
+  it('R16.11 un index.html sin el meta o con un comodín impide publicar', async () => {
+    const sinMeta = await comprimirDirectorio(dist);
+    expect(() => verificarPoliticaConexion(sinMeta, DESTINO_API)).toThrow(/política de conexión/);
+    const conComodin = zipSync({
+      'index.html': strToU8(
+        `<head><meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://*.execute-api.us-east-1.amazonaws.com https://cognito-idp.us-east-1.amazonaws.com"></head>`,
+      ),
+    });
+    expect(() => verificarPoliticaConexion(conComodin, DESTINO_API)).toThrow(/política de conexión/);
   });
 });
 

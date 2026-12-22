@@ -8,6 +8,7 @@ import { defineProject } from 'vitest/config';
 // sola vez. `npm run test:unit` ejecuta solo los proyectos sin Docker.
 
 const INTEGRACION = 'test/**/*.integracion.test.ts';
+const BUILD_WEB = 'src/**/*.build.test.ts';
 const DYNAMO_LOCAL = fileURLToPath(new URL('./packages/api/test/apoyo/dynamoLocal.global.ts', import.meta.url));
 
 export const proyectos = [
@@ -48,8 +49,19 @@ export const proyectos = [
       name: 'web',
       root: './packages/web',
       include: ['src/**/*.test.{ts,tsx}'],
+      exclude: [BUILD_WEB],
       environment: 'jsdom',
       setupFiles: ['./src/prueba/preparar.ts'],
+    },
+  }),
+  defineProject({
+    // Pruebas que ejecutan `vite build` de la web (meta CSP de index.html): entorno node.
+    test: {
+      name: 'web-build',
+      root: './packages/web',
+      include: [BUILD_WEB],
+      environment: 'node',
+      testTimeout: 120_000,
     },
   }),
   defineProject({

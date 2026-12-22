@@ -16,7 +16,7 @@
   ],
   "scripts": {
     "test": "vitest run --passWithNoTests",
-    "test:unit": "vitest run --passWithNoTests --project core --project api --project web --project infra --project scripts",
+    "test:unit": "vitest run --passWithNoTests --project core --project api --project web --project web-build --project infra --project scripts",
     "test:watch": "vitest",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "local:db": "docker compose up -d dynamodb",
