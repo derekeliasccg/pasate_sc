@@ -267,31 +267,49 @@ function resumen(datos: DatosDemo, items: readonly unknown[]): ResumenSeed {
 }
 
 /**
+ * Claves del seed que ya se pueden conocer durante la inspección: todas salvo las cuentas y
+ * reservas de las Cuentas_Demo que faltan en Cognito, cuyo `sub` todavía no existe. Un ítem de la
+ * tabla que no está aquí no es del seed: ningún ítem guardado puede llevar un `sub` que Cognito
+ * aún no ha generado.
+ */
+export function clavesConocidasDelSeed(datos: DatosDemo, verificadas: ReadonlyMap<string, string>): Set<string> {
+  const conocidos = itemsDeDatos(datos).filter(
+    (i) => (i.entidad !== 'CUENTA' && i.entidad !== 'RESERVA') || verificadas.has(i.sub),
+  );
+  return new Set(mapearSubs(conocidos, verificadas).map(claveTexto));
+}
+
+/**
  * Escribe el Demo_Seed en AWS (`npm run seed:aws`). Idempotente: con las mismas cuentas de
  * Cognito, reescribe los mismos ítems con su estado inicial y no borra nada.
- * 1. Valida la contraseña e inspecciona la procedencia de las Cuentas_Demo (solo lecturas).
- * 2. Crea en Cognito las Cuentas_Demo que faltan.
- * 3. Si la tabla tiene ítems que no son del seed (cuentas registradas, reservas o eventos
- *    nuevos), se detiene antes de escribir en DynamoDB y pide `npm run reset:aws`.
- * 4. Escribe la tabla y fija las contraseñas.
+ *
+ * Primero inspecciona y decide; solo después escribe (revisión de Codex 9.7), para no dejar
+ * Cognito modificado cuando el seed no puede continuar:
+ * 1. Valida la contraseña (sin llamadas a AWS).
+ * 2. Solo lecturas: usuarios de Cognito con correo demo, sus Registros_Cuenta y las claves de la
+ *    tabla. Se detiene si hay una colisión de procedencia o ítems que no son del seed (cuentas
+ *    registradas, reservas o eventos nuevos; pide `npm run reset:aws`).
+ * 3. Escrituras: crea las Cuentas_Demo que faltan, escribe la tabla y fija las contraseñas.
  */
 export async function sembrarAws(deps: DependenciasSeedAws, o: OpcionesSeedAws): Promise<ResumenSeed> {
   validarContrasenaDemo(o.contrasena);
   const log = deps.log ?? (() => undefined);
   const datos = crearDatosDemo(o.ahora);
+
+  // Inspección: solo lecturas.
   const procedencia = await inspeccionarProcedencia(deps, datos.cuentas);
-
-  const creadas = await crearUsuariosDemo(deps.cognito, deps.userPoolId, procedencia.faltantes);
-  const items = mapearSubs(itemsDeDatos(datos), new Map([...procedencia.verificadas, ...creadas]));
-
-  const delSeed = new Set(items.map(claveTexto));
+  const delSeed = clavesConocidasDelSeed(datos, procedencia.verificadas);
   const ajenos = (await listarClaves(deps.doc, deps.tabla)).filter((c) => !delSeed.has(claveTexto(c)));
   if (ajenos.length > 0) {
     throw new Error(
       `La tabla ${deps.tabla} tiene ${ajenos.length} ítems que no son del seed (reservas, eventos o cuentas nuevas). ` +
-        'Para volver al estado inicial usa `npm run reset:aws`.',
+        'No se modificó nada. Para volver al estado inicial usa `npm run reset:aws`.',
     );
   }
+
+  // Escritura.
+  const creadas = await crearUsuariosDemo(deps.cognito, deps.userPoolId, procedencia.faltantes);
+  const items = mapearSubs(itemsDeDatos(datos), new Map([...procedencia.verificadas, ...creadas]));
   await escribirItemsSeed(deps.doc, deps.tabla, items);
   await fijarContrasenasDemo(deps.cognito, deps.userPoolId, datos.cuentas, o.contrasena);
   log(`Cuentas_Demo en Cognito: ${creadas.size} creadas, ${procedencia.verificadas.size} ya existían; contraseñas fijadas.`);

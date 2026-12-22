@@ -11,6 +11,7 @@ import { cuentaAItem } from '@pasate/api/items';
 import { crearDatosDemo, ID_CUENTA, ID_EVENTO } from '../datos-demo';
 import { CognitoFalso } from '../test/apoyo/cognitoFalso';
 import {
+  clavesConocidasDelSeed,
   ColisionCuentaDemo,
   crearUsuariosDemo,
   fijarContrasenasDemo,
@@ -63,6 +64,18 @@ describe('mapearSubs', () => {
     const repetido = mapaDe();
     repetido.set(ID_CUENTA.orgUg, 'cognito-sub-0');
     expect(() => mapearSubs(items, repetido)).toThrow(/mismo sub/);
+  });
+});
+
+describe('clavesConocidasDelSeed', () => {
+  it('R4.11 con todas las cuentas verificadas coincide con las claves del seed; sin ellas omite cuentas y reservas', async () => {
+    const mapa = mapaDe();
+    const todas = new Set(mapearSubs(await itemsDelSeed(datos, CONTRASENA), mapa).map((i) => `${i.PK}\u0000${i.SK}`));
+    expect(clavesConocidasDelSeed(datos, mapa)).toEqual(todas);
+
+    const ninguna = clavesConocidasDelSeed(datos, new Map());
+    expect(ninguna.size).toBe(todas.size - datos.cuentas.length - datos.reservas.length);
+    for (const k of ninguna) expect(k).not.toMatch(/^USER#|RES#/);
   });
 });
 

@@ -135,9 +135,14 @@ describe('seed y reset de AWS (Cognito simulado + DynamoDB Local)', () => {
     await repo.crearEvento({ ...demo, id: `nuevo-${randomUUID()}`, esDemo: false });
     expect(await repo.reservar(demo, { sub: registrado.sub, universidad: 'UCSG', rol: 'ESTUDIANTE' }, 'EXTERNA', AHORA)).toMatchObject({ ok: true });
 
-    // Con datos ajenos, el seed se detiene y pide el reset de AWS.
+    // Con datos ajenos (una reserva y un evento nuevos), el seed se detiene y pide el reset de AWS
+    // sin crear usuarios ni cambiar contraseñas: solo hizo lecturas.
     const modificado = await estado();
-    await expect(sembrarAws(deps(), { ahora: AHORA, contrasena: CONTRASENA })).rejects.toThrow(/reset:aws/);
+    const desde = cognito.llamadas.length;
+    const usuariosAntes = structuredClone([...cognito.usuarios.values()]);
+    await expect(sembrarAws(deps(), { ahora: AHORA, contrasena: `${CONTRASENA}-otra` })).rejects.toThrow(/reset:aws/);
+    expect(soloLecturas(cognito.llamadas.slice(desde))).toBe(true);
+    expect([...cognito.usuarios.values()]).toEqual(usuariosAntes);
     expect(await estado()).toEqual(modificado);
 
     const subsDemo = datos.cuentas.map((c) => subDe(c.correo));
@@ -219,8 +224,13 @@ describe('colisión de correo demo antes de la primera carga (Cognito simulado +
   it('R4.4 ese sub nunca obtiene el Rol ORGANIZADOR, y tras borrar el usuario el seed crea la organizadora con otro sub', async () => {
     expect((await itemsColision()).find((i) => i.PK === `USER#${intruso.sub}`)).toMatchObject({ rol: 'ESTUDIANTE' });
 
-    // Resolución manual: se revisa y borra el usuario en Cognito; el reset borra su registro ajeno.
+    // Resolución manual: se revisa y borra el usuario en Cognito. Su Registro_Cuenta queda como
+    // ítem ajeno: el seed se detiene sin crear ninguna Cuenta_Demo, y el reset lo borra.
     cognitoColision.usuarios.delete(intruso.sub);
+    const desde = cognitoColision.llamadas.length;
+    await expect(sembrarAws(depsColision(), { ahora: AHORA, contrasena: CONTRASENA })).rejects.toThrow(/reset:aws/);
+    expect(soloLecturas(cognitoColision.llamadas.slice(desde))).toBe(true);
+    expect(cognitoColision.usuarios.size).toBe(0);
     await restablecerAws(depsColision(), { ahora: AHORA, contrasena: CONTRASENA });
 
     const items = await itemsColision();
