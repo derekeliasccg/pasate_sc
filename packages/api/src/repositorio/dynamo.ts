@@ -54,7 +54,14 @@ const CAMPO_CONTADOR: Readonly<Record<TipoReserva, 'reservasInternas' | 'reserva
 };
 
 /** Atributos del Registro_Cuenta que `guardarPerfil` puede modificar. */
-const CAMPOS_PERFIL = ['carrera', 'semestre'] as const satisfies readonly (keyof CambiosPerfil)[];
+const CAMPOS_PERFIL = [
+  'nombre',
+  'apellido',
+  'carrera',
+  'semestre',
+  'intereses',
+  'presentacion',
+] as const satisfies readonly (keyof CambiosPerfil)[];
 
 interface MotivoCancelacion {
   Code?: string;

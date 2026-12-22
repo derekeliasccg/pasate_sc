@@ -153,8 +153,12 @@ export function eventoClubJson(e: Evento, conteos: Pick<ConteosEvento, 'reservas
   };
 }
 
-/** Datos de la propia Cuenta para `GET /yo`. Solo se entregan a su titular. */
-export function cuentaJson(r: RegistroCuenta) {
+/**
+ * Datos de la propia Cuenta para `GET /yo` y `PUT /yo/perfil`. Solo se entregan a su titular.
+ * Para un Organizador, `club` es el resumen de su Club (o `null` si ya no existe) para mostrarlo en
+ * Mi perfil (Req. 3.3); `club` debe ser el Club del `clubId` del Registro_Cuenta.
+ */
+export function cuentaJson(r: RegistroCuenta, club: Club | null = null) {
   return {
     sub: r.sub,
     correo: r.correo,
@@ -163,6 +167,7 @@ export function cuentaJson(r: RegistroCuenta) {
     universidad: r.universidad,
     rol: r.rol,
     ...(r.clubId !== undefined ? { clubId: r.clubId } : {}),
+    ...(r.rol === 'ORGANIZADOR' ? { club: club && club.id === r.clubId ? clubResumenJson(club) : null } : {}),
     perfil: {
       ...(r.carrera !== undefined ? { carrera: r.carrera } : {}),
       ...(r.semestre !== undefined ? { semestre: r.semestre } : {}),

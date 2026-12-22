@@ -292,6 +292,21 @@ describe('Pantalla /registro con Cognito', { timeout: 20_000 }, () => {
     expect(screen.queryByText(/no pudimos guardar tu carrera y semestre/)).toBeNull();
   });
 
+  it('R3.5 R2.12 al guardar carrera y semestre en Mi perfil desaparece el aviso de perfil pendiente', async () => {
+    const usuario = userEvent.setup({ delay: null });
+    let puts = 0;
+    renderizarCognito(() => (++puts === 1 ? respuestaJson(500, { codigo: 'ERROR_INTERNO', mensaje: 'Error.', idSolicitud: 'id' }) : respuestaJson(200, NUEVA)));
+    await llenar(usuario);
+    await crear(usuario);
+    expect(await screen.findByRole('heading', { name: 'Catálogo' })).toBeTruthy();
+    await usuario.click(screen.getByRole('link', { name: 'Ir a Mi perfil' }));
+
+    await usuario.click(await screen.findByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Perfil guardado.')).toBeTruthy();
+    expect(screen.queryByText(/no pudimos guardar tu carrera y semestre/)).toBeNull();
+  });
+
   it('R2.6 UsernameExistsException muestra "Este correo ya tiene una cuenta" en el campo correo', async () => {
     const usuario = userEvent.setup({ delay: null });
     amplify.signUp.mockRejectedValue(Object.assign(new Error('User already exists'), { name: 'UsernameExistsException' }));

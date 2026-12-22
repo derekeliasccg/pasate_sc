@@ -11,6 +11,8 @@ export interface CuentaApi {
   universidad: Universidad;
   rol: Rol;
   clubId?: string;
+  /** Solo para organizadores: su Club, o `null` si ya no existe (Req. 3.3). */
+  club?: ClubResumenApi | null;
   perfil: {
     carrera?: string;
     semestre?: number;

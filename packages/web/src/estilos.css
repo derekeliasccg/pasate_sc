@@ -559,3 +559,42 @@ textarea[aria-invalid='true'] {
 .aviso-fila-error {
   color: var(--error);
 }
+
+/* Mi perfil: intereses como etiquetas con botón "Quitar" (Req. 3.2, 15.2). */
+.lista-intereses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.interes {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 0 0 0 12px;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: var(--fondo-suave);
+}
+
+.interes span {
+  overflow-wrap: anywhere;
+}
+
+.interes button {
+  border-radius: 999px;
+}
+
+.fila-agregar {
+  display: flex;
+  gap: 8px;
+}
+
+.fila-agregar input {
+  flex: 1;
+  min-width: 0;
+}

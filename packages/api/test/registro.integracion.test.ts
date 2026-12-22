@@ -162,6 +162,27 @@ describe('PUT /yo/perfil contra DynamoDB Local', () => {
     expect(cuenta).not.toHaveProperty('clubId');
   });
 
+  it('R3.5 guarda nombre, apellido, intereses y presentación; listas y textos vacíos se guardan vacíos', async () => {
+    const res = await registrar(formulario('mi.perfil.dynamo@ug.demo.test'));
+    const { token } = (await res.json()) as { token: string };
+    const enviar = (cuerpo: unknown) =>
+      app.request('/yo/perfil', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify(cuerpo),
+      });
+    const primero = await enviar({ nombre: 'Ana María', apellido: 'Demo', intereses: ['robótica', 'nube'], presentacion: 'Hola.' });
+    expect(primero.status).toBe(200);
+    expect(await primero.json()).toMatchObject({
+      nombre: 'Ana María',
+      apellido: 'Demo',
+      perfil: { carrera: 'Ingeniería en Datos', semestre: 3, intereses: ['robótica', 'nube'], presentacion: 'Hola.' },
+    });
+    expect((await enviar({ intereses: [], presentacion: '' })).status).toBe(200);
+    const [cuenta] = (await itemsConPrefijo('USER#')).filter((c) => c.correo === 'mi.perfil.dynamo@ug.demo.test');
+    expect(cuenta).toMatchObject({ nombre: 'Ana María', apellido: 'Demo', intereses: [], presentacion: '', universidad: 'UG', rol: 'ESTUDIANTE' });
+  });
+
   it('R3.8 guardarPerfil sobre un sub sin Registro_Cuenta devuelve null y no crea el ítem', async () => {
     const sub = randomUUID();
     expect(await repo.guardarPerfil(sub, { carrera: 'Arquitectura' })).toBeNull();

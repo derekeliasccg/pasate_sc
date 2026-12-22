@@ -40,6 +40,12 @@ interface ValorSesion {
   cerrarSesion(): Promise<void>;
   recargar(): Promise<void>;
   /**
+   * Vuelve a leer `GET /yo` sin pasar por el estado de carga, para que la pantalla actual no se
+   * desmonte (p. ej. tras guardar Mi perfil, para que el nombre de la cabecera cambie). Si la
+   * lectura falla, la Sesion conserva la Cuenta anterior; un 401 la cierra como en cualquier pantalla.
+   */
+  refrescarCuenta(): Promise<void>;
+  /**
    * Reservas recién confirmadas (201) que Mis reservas aún debe ver: `GET /yo/reservas` lee un
    * índice eventualmente consistente y puede tardar en incluirlas. Solo en memoria (sin
    * localStorage ni sessionStorage); se vacía al cerrar sesión y ante un 401. Solo se puede
@@ -168,6 +174,13 @@ export function ProveedorSesion({ servicios, children }: { servicios: Servicios;
 
   const descartarPerfilPendiente = useCallback(() => setPerfilPendiente(false), []);
 
+  const refrescarCuenta = useCallback(async () => {
+    const mia = ++version.current;
+    const r = await api.obtenerYo();
+    if (mia !== version.current || !r.ok) return;
+    setEstado((previo) => (previo.tipo === 'activa' ? { tipo: 'activa', cuenta: r.datos } : previo));
+  }, [api]);
+
   const valor = useMemo<ValorSesion>(
     () => ({
       estado,
@@ -177,9 +190,10 @@ export function ProveedorSesion({ servicios, children }: { servicios: Servicios;
       descartarPerfilPendiente,
       cerrarSesion,
       recargar: cargarCuenta,
+      refrescarCuenta,
       reservasRecientes,
     }),
-    [estado, iniciarSesion, registrar, perfilPendiente, descartarPerfilPendiente, cerrarSesion, cargarCuenta, reservasRecientes],
+    [estado, iniciarSesion, registrar, perfilPendiente, descartarPerfilPendiente, cerrarSesion, cargarCuenta, refrescarCuenta, reservasRecientes],
   );
 
   return (

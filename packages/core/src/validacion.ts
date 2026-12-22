@@ -264,6 +264,10 @@ export const MENSAJES_REGISTRO = {
 
 const M = MENSAJES_REGISTRO;
 
+/** Nombre y apellido: 1–60 caracteres sin espacios en los extremos (Req. 2.8). */
+const campoNombre = z.string({ error: M.nombre }).trim().min(1, M.nombre).max(60, M.nombre);
+const campoApellido = z.string({ error: M.apellido }).trim().min(1, M.apellido).max(60, M.apellido);
+
 /** Carrera del Perfil_Usuario: 2–80 caracteres sin espacios en los extremos (Req. 2.8). */
 const campoCarrera = z.string({ error: M.carrera }).trim().min(2, M.carrera).max(80, M.carrera);
 
@@ -294,8 +298,8 @@ export const EsquemaRegistro = z
   .object({
     correo: z.string({ error: M.correo }).trim().min(1, M.correo).max(254, M.correoLargo),
     contrasena: campoContrasena,
-    nombre: z.string({ error: M.nombre }).trim().min(1, M.nombre).max(60, M.nombre),
-    apellido: z.string({ error: M.apellido }).trim().min(1, M.apellido).max(60, M.apellido),
+    nombre: campoNombre,
+    apellido: campoApellido,
     carrera: campoCarrera,
     semestre: campoSemestre,
   })
@@ -310,24 +314,77 @@ export function validarRegistro(datos: unknown): ResultadoValidacion<DatosRegist
   return r.success ? { ok: true, datos: r.data } : { ok: false, campos: aErroresDeCampo(r.error) };
 }
 
+/** Límites del Perfil_Usuario del Estudiante (Req. 3.7). */
+export const MAX_INTERESES = 5;
+export const MAX_LONGITUD_INTERES = 30;
+export const MAX_LONGITUD_PRESENTACION = 280;
+
+export const MENSAJES_PERFIL = {
+  interesesTipo: 'Los intereses deben ser una lista de textos.',
+  interesesMax: `Puedes indicar hasta ${MAX_INTERESES} intereses.`,
+  interes: `Cada interés debe tener entre 1 y ${MAX_LONGITUD_INTERES} caracteres.`,
+  interesesDuplicados: 'No repitas intereses.',
+  presentacion: `La presentación no puede superar ${MAX_LONGITUD_PRESENTACION} caracteres.`,
+} as const;
+
+const MP = MENSAJES_PERFIL;
+
 /**
- * Cambios del Perfil_Usuario de un Estudiante (`PUT /yo/perfil`, Req. 3.5). Cada campo es
+ * Clave para detectar intereses repetidos: sin espacios en los extremos, sin distinguir mayúsculas
+ * y en forma NFC, para que "Robótica" escrito con tilde compuesta o precompuesta cuente igual.
+ */
+export const claveInteres = (interes: string) => interes.trim().normalize('NFC').toLocaleLowerCase('es');
+
+/** Intereses: hasta 5 textos de 1–30 caracteres, recortados y sin repetir (Req. 3.7). */
+const campoIntereses = z
+  .array(z.string({ error: MP.interes }).trim().min(1, MP.interes).max(MAX_LONGITUD_INTERES, MP.interes), {
+    error: MP.interesesTipo,
+  })
+  .max(MAX_INTERESES, MP.interesesMax)
+  .refine((lista) => new Set(lista.map(claveInteres)).size === lista.length, MP.interesesDuplicados);
+
+/** Presentación breve: hasta 280 caracteres; vacía la borra (Req. 3.7). */
+const campoPresentacion = z.string({ error: MP.presentacion }).trim().max(MAX_LONGITUD_PRESENTACION, MP.presentacion);
+
+/**
+ * Cambios del Perfil_Usuario de un Estudiante (`PUT /yo/perfil`, Req. 3.2, 3.5, 3.7). Cada campo es
  * opcional: solo se modifican los que llegan. Correo, Universidad, Rol y Club no son campos del
- * esquema, así que se descartan sin modificarlos (Req. 3.6). La tarea 11.2 añade intereses y
- * presentación.
+ * esquema, así que se descartan sin modificarlos (Req. 3.6).
  */
 export const EsquemaPerfilEstudiante = z
   .object({
+    nombre: campoNombre.optional(),
+    apellido: campoApellido.optional(),
     carrera: campoCarrera.optional(),
     semestre: campoSemestre.optional(),
+    intereses: campoIntereses.optional(),
+    presentacion: campoPresentacion.optional(),
   })
   .strip();
 
-/** Cambios del Perfil_Usuario de un Organizador: por ahora ningún campo editable (tarea 11.2). */
-export const EsquemaPerfilOrganizador = z.object({}).strip();
+/**
+ * Cambios del Perfil_Usuario de un Organizador (Req. 3.3): solo nombre y apellido. Los campos del
+ * Estudiante (carrera, semestre, intereses, presentación) se descartan igual que correo,
+ * Universidad, Rol y Club (Req. 3.6).
+ */
+export const EsquemaPerfilOrganizador = z
+  .object({
+    nombre: campoNombre.optional(),
+    apellido: campoApellido.optional(),
+  })
+  .strip();
 
 /** Cambios validados de un Perfil_Usuario; solo contienen campos editables por su titular. */
-export type CambiosPerfil = { carrera?: string; semestre?: number };
+export type CambiosPerfil = {
+  nombre?: string;
+  apellido?: string;
+  carrera?: string;
+  semestre?: number;
+  intereses?: string[];
+  presentacion?: string;
+};
+
+export type EntradaPerfilEstudiante = z.input<typeof EsquemaPerfilEstudiante>;
 
 /** Esquema de edición del Perfil_Usuario según el Rol del Registro_Cuenta. */
 export function esquemaPerfilPara(rol: Rol): z.ZodType<CambiosPerfil> {

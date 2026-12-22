@@ -291,7 +291,55 @@ describe('Cambios del perfil', () => {
     expect(r.ok ? [] : r.campos.map((c) => c.campo)).toEqual(['carrera', 'semestre']);
   });
 
-  it('R3.6 el organizador aún no tiene campos editables: todo se descarta', () => {
-    expect(validarCambiosPerfil({ carrera: 'Arquitectura', semestre: 2, rol: 'ESTUDIANTE' }, 'ORGANIZADOR')).toEqual({ ok: true, datos: {} });
+  it('R3.3 R3.6 el organizador solo cambia nombre y apellido: los campos de estudiante y de identidad se descartan', () => {
+    expect(
+      validarCambiosPerfil(
+        {
+          nombre: ' Mateo ',
+          apellido: 'Ficticio',
+          carrera: 'Arquitectura',
+          semestre: 2,
+          intereses: ['robótica'],
+          presentacion: 'Hola',
+          rol: 'ESTUDIANTE',
+          clubId: 'otro',
+        },
+        'ORGANIZADOR',
+      ),
+    ).toEqual({ ok: true, datos: { nombre: 'Mateo', apellido: 'Ficticio' } });
+    expect(validarCambiosPerfil({ carrera: 'X', semestre: 99 }, 'ORGANIZADOR')).toEqual({ ok: true, datos: {} });
+  });
+
+  it('R3.2 R3.5 el estudiante cambia nombre, apellido, intereses y presentación, recortados', () => {
+    const r = validarCambiosPerfil(
+      { nombre: ' Ana ', apellido: 'Ficticia', intereses: [' robótica ', 'IA'], presentacion: '  Me gusta construir cosas.  ' },
+      'ESTUDIANTE',
+    );
+    expect(r).toEqual({
+      ok: true,
+      datos: { nombre: 'Ana', apellido: 'Ficticia', intereses: ['robótica', 'IA'], presentacion: 'Me gusta construir cosas.' },
+    });
+    expect(validarCambiosPerfil({ intereses: [], presentacion: '' }, 'ESTUDIANTE')).toEqual({ ok: true, datos: { intereses: [], presentacion: '' } });
+  });
+
+  it('R3.7 límites de intereses: hasta 5 elementos de 1 a 30 caracteres, sin repetir', () => {
+    const campos = (datos: unknown) => {
+      const r = validarCambiosPerfil(datos, 'ESTUDIANTE');
+      return r.ok ? [] : r.campos.map((c) => c.campo);
+    };
+    expect(campos({ intereses: ['a', 'b', 'c', 'd', 'e'] })).toEqual([]);
+    expect(campos({ intereses: ['a', 'b', 'c', 'd', 'e', 'f'] })).toEqual(['intereses']);
+    expect(campos({ intereses: ['x'.repeat(30)] })).toEqual([]);
+    expect(campos({ intereses: ['x'.repeat(31)] })).toEqual(['intereses']);
+    expect(campos({ intereses: ['   '] })).toEqual(['intereses']);
+    expect(campos({ intereses: ['Robótica', ' robótica'] })).toEqual(['intereses']);
+    expect(campos({ intereses: 'robótica' })).toEqual(['intereses']);
+    expect(campos({ intereses: [3] })).toEqual(['intereses']);
+  });
+
+  it('R3.7 la presentación admite 280 caracteres y rechaza 281 en su campo', () => {
+    expect(validarCambiosPerfil({ presentacion: 'p'.repeat(280) }, 'ESTUDIANTE').ok).toBe(true);
+    const r = validarCambiosPerfil({ presentacion: 'p'.repeat(281), nombre: '' }, 'ESTUDIANTE');
+    expect(r.ok ? [] : r.campos.map((c) => c.campo)).toEqual(['nombre', 'presentacion']);
   });
 });

@@ -90,8 +90,13 @@ export class RepositorioMemoria implements Repositorio, RepositorioCredLocal {
   async guardarPerfil(sub: string, cambios: CambiosPerfil): Promise<RegistroCuenta | null> {
     const cuenta = this.cuentas.get(sub);
     if (!cuenta) return null;
+    // Solo los campos editables conocidos, igual que `CAMPOS_PERFIL` en el repositorio DynamoDB.
+    if (cambios.nombre !== undefined) cuenta.nombre = cambios.nombre;
+    if (cambios.apellido !== undefined) cuenta.apellido = cambios.apellido;
     if (cambios.carrera !== undefined) cuenta.carrera = cambios.carrera;
     if (cambios.semestre !== undefined) cuenta.semestre = cambios.semestre;
+    if (cambios.intereses !== undefined) cuenta.intereses = [...cambios.intereses];
+    if (cambios.presentacion !== undefined) cuenta.presentacion = cambios.presentacion;
     return copia(cuenta);
   }
 

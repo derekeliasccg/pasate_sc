@@ -283,6 +283,8 @@ interface Operacion {
   nombre: string;
   /** Parámetros de consulta legítimos de la ruta (p. ej. el filtro del catálogo): no se inyectan. */
   consultaLegitima: readonly string[];
+  /** Campos legítimos del cuerpo de la ruta (p. ej. `nombre` en Mi perfil): no se inyectan en el cuerpo. */
+  cuerpoLegitimo?: readonly string[];
   /** Estados que la solicitud base debe producir en alguna ejecución (cobertura del generador). */
   estadosEsperados: readonly number[];
   generar: (s: Semilla) => fc.Arbitrary<SolicitudBase>;
@@ -361,30 +363,53 @@ function arbFormulario(u: Universidad): fc.Arbitrary<Record<string, unknown>> {
 }
 
 /**
- * Cambios del Perfil_Usuario (`PUT /yo/perfil`, tarea 11.1: carrera y semestre). Válidos en su
- * mayoría; a veces con un campo fuera de rango (400 para un Estudiante). Un Organizador aún no
- * tiene campos editables, así que su solicitud responde 200 sin cambios.
+ * Cambios del Perfil_Usuario (`PUT /yo/perfil`, tareas 11.1 y 11.2). Válidos en su mayoría; a veces
+ * con un campo fuera de rango (400). El Estudiante edita nombre, apellido, carrera, semestre,
+ * intereses y presentación; el Organizador solo nombre y apellido, así que sus campos de estudiante
+ * se descartan (200 sin cambiarlos).
  */
 const arbCambiosPerfil: fc.Arbitrary<Record<string, unknown>> = fc.oneof(
   {
     weight: 3,
     arbitrary: fc.record(
-      { carrera: fc.constantFrom('Arquitectura', 'Ingeniería en Datos', 'Medicina'), semestre: fc.integer({ min: 1, max: 12 }) },
+      {
+        nombre: fc.constantFrom('Ana', 'Mateo', ' Lucía '),
+        apellido: fc.constantFrom('Ficticia', 'Prueba'),
+        carrera: fc.constantFrom('Arquitectura', 'Ingeniería en Datos', 'Medicina'),
+        semestre: fc.integer({ min: 1, max: 12 }),
+        intereses: fc.uniqueArray(fc.constantFrom('robótica', 'IA', 'nube', 'diseño', 'datos', 'música'), { maxLength: 5 }),
+        presentacion: fc.constantFrom('', 'Estudiante ficticio de la prueba.'),
+      },
       { requiredKeys: [] },
     ),
   },
-  { weight: 1, arbitrary: fc.constantFrom<Record<string, unknown>>({ carrera: 'X' }, { semestre: 13 }, { semestre: 2.5 }, { carrera: 'c'.repeat(81), semestre: 3 }) },
+  {
+    weight: 1,
+    arbitrary: fc.constantFrom<Record<string, unknown>>(
+      { nombre: '' },
+      { apellido: 'a'.repeat(61) },
+      { intereses: ['a', 'b', 'c', 'd', 'e', 'f'] },
+      { intereses: ['x'.repeat(31)] },
+      { presentacion: 'p'.repeat(281) },
+    ),
+  },
+  {
+    weight: 1,
+    // Solo un Estudiante recibe 400 por estos campos; al Organizador se le descartan.
+    arbitrary: fc.constantFrom<Record<string, unknown>>({ carrera: 'X' }, { semestre: 13 }, { semestre: 2.5 }, { carrera: 'c'.repeat(81), semestre: 3 }),
+  },
 );
 
 /**
  * Rutas existentes que deciden o modifican datos a partir de la Sesion.
- * Tarea 11.3: añadir `PUT /club/perfil` (Req. 5.9). La tarea 11.2 amplía `perfil` con los campos
- * nuevos de Mi perfil.
+ * Tarea 11.3: añadir `PUT /club/perfil` (Req. 5.9).
  */
 const OPERACIONES: readonly Operacion[] = [
   {
     nombre: 'perfil',
     consultaLegitima: [],
+    // `nombre` es un campo editable de Mi perfil (Req. 3.2, 3.3): no se inyecta en el cuerpo.
+    cuerpoLegitimo: ['nombre'],
     estadosEsperados: [200, 400],
     generar: () => arbCambiosPerfil.map((cuerpo) => ({ metodo: 'PUT', ruta: '/yo/perfil', cuerpo })),
   },
@@ -504,8 +529,9 @@ interface Inyeccion {
 
 function arbInyeccion(op: Operacion): fc.Arbitrary<Inyeccion> {
   const clavesConsulta = CLAVES_INYECTADAS.filter((k) => !op.consultaLegitima.includes(k));
+  const clavesCuerpo = CLAVES_INYECTADAS.filter((k) => !(op.cuerpoLegitimo ?? []).includes(k));
   return fc.record({
-    cuerpo: fc.dictionary(fc.constantFrom(...CLAVES_INYECTADAS), arbValorJson, { minKeys: 1, maxKeys: 6 }),
+    cuerpo: fc.dictionary(fc.constantFrom(...clavesCuerpo), arbValorJson, { minKeys: 1, maxKeys: 6 }),
     // Una misma clave puede repetirse en la consulta (`?rol=A&rol=B`).
     consulta: fc.array(fc.tuple(fc.constantFrom(...clavesConsulta), arbValorTexto), { maxLength: 6 }),
     // Al menos una cabecera, para que también las solicitudes GET lleven claves inyectadas.

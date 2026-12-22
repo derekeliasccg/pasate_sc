@@ -265,7 +265,7 @@ describe('PUT /yo/perfil', () => {
     expect([...repo.cuentas.values()]).toEqual(antes);
   });
 
-  it('R3.6 un organizador aún no tiene campos editables: responde 200 sin cambios', async () => {
+  it('R3.6 a un organizador se le descartan carrera, rol y club: responde 200 sin cambios', async () => {
     const sub = randomUUID();
     repo.cuentas.set(sub, {
       sub,

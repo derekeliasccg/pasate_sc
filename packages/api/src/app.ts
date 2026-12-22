@@ -14,7 +14,6 @@ import { aRespuestaError, ErrorPasate } from '@pasate/core';
 import { exigirOrigenWeb } from './autorizacion';
 import type { Dependencias, Entorno } from './contexto';
 import { hashSub, RUTA_NO_ENCONTRADA } from './log';
-import { cuentaJson } from './presentacion';
 import { rutasClub } from './rutas/club';
 import { rutasEventos } from './rutas/eventos';
 import { rutasMisReservas } from './rutas/misReservas';
@@ -126,7 +125,6 @@ export function createApp(deps: Dependencias): Hono<Entorno> {
   if (deps.rutasIdentidadLocal) app.route(PREFIJO_IDENTIDAD_LOCAL, deps.rutasIdentidadLocal);
 
   // Rutas protegidas.
-  app.get('/yo', (c) => c.json(cuentaJson(c.var.cuenta)));
   rutasPerfil(app, deps);
   rutasEventos(app, deps);
   rutasMisReservas(app, deps);
