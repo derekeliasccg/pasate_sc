@@ -52,7 +52,8 @@ export function rutasClub(app: Hono<Entorno>, deps: Dependencias): void {
     const reservas = await Promise.all(eventos.map((e) => deps.repo.listarReservasDeEvento(e.id)));
     const conConteos = eventos.map((e, i) => ({ ...e, conteos: calcularConteosEvento(e, reservas[i] ?? []) }));
     const { proximos, pasados } = particionarPorMomento(conConteos, c.var.ahora);
-    const json = (e: (typeof conConteos)[number]) => ({ ...eventoClubJson(e), conteos: e.conteos });
+    // `disponibles` sale de los mismos conteos (no de los contadores de GSI2, que pueden ir atrasados).
+    const json = (e: (typeof conConteos)[number]) => ({ ...eventoClubJson(e, e.conteos), conteos: e.conteos });
     return c.json({
       proximos: proximos.map(json),
       pasados: pasados.map(json),
@@ -72,9 +73,11 @@ export function rutasClub(app: Hono<Entorno>, deps: Dependencias): void {
     const ordenadas = [...reservas].sort(
       (a, b) => a.creadaEn.getTime() - b.creadaEn.getTime() || compararTexto(a.sub, b.sub),
     );
+    // Conteos y cupos libres salen del mismo conjunto de Reservas leído arriba.
+    const conteos = calcularConteosEvento(evento, reservas);
     return c.json({
-      evento: eventoClubJson(evento),
-      conteos: calcularConteosEvento(evento, reservas),
+      evento: eventoClubJson(evento, conteos),
+      conteos,
       reservas: ordenadas.map((r: Reserva) => {
         const cuenta = cuentas.get(r.sub);
         return {

@@ -5,6 +5,7 @@ import {
   cupoInterno,
   TEXTO_MOTIVO,
   type Club,
+  type ConteosEvento,
   type CuentaAutorizada,
   type Elegibilidad,
   type Evento,
@@ -125,8 +126,13 @@ export function miReservaJson(r: Reserva, e: EventoConCupos, club: Club | null) 
 /**
  * Datos básicos de un evento del club para el Panel_Organizador (Mis eventos y reservas del
  * evento): identificación, horario, aforo, bolsas y cupos libres de cada una.
+ *
+ * Los cupos libres se calculan con los `conteos` del panel (capacidad de la bolsa − reservas de esa
+ * bolsa), no con los contadores del evento: así salen del mismo conjunto de Reservas y el panel
+ * nunca muestra un cupo como libre y reservado a la vez, aunque los contadores leídos estén
+ * atrasados (p. ej. GSI2) o se confirme una Reserva entre las dos lecturas. Nunca negativos.
  */
-export function eventoClubJson(e: EventoConCupos) {
+export function eventoClubJson(e: Evento, conteos: Pick<ConteosEvento, 'reservasExternas' | 'internas'>) {
   const interno = cupoInterno(e);
   return {
     id: e.id,
@@ -140,8 +146,8 @@ export function eventoClubJson(e: EventoConCupos) {
     cupoExterno: e.cupoExterno,
     cupoInterno: interno,
     disponibles: {
-      internos: Math.max(0, interno - e.reservasInternas),
-      externos: Math.max(0, e.cupoExterno - e.reservasExternas),
+      internos: Math.max(0, interno - conteos.internas.reservas),
+      externos: Math.max(0, e.cupoExterno - conteos.reservasExternas),
     },
     esDemo: e.esDemo,
   };

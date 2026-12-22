@@ -1392,4 +1392,33 @@ describe('Rutas del organizador', () => {
     expect([...repo.reservas.entries()]).toEqual(antes);
     expect(repo.reservas.has(claveReservaMemoria(a.id, personas.estUg.cuenta.sub))).toBe(false);
   });
+
+  // Revisión 5.4: los contadores del evento pueden ir atrasados respecto a las Reservas leídas
+  // (GSI2 o una Reserva confirmada entre las dos lecturas). `reservaDirecta` guarda la Reserva sin
+  // tocar los contadores, que quedan en 0: los cupos libres deben salir de las mismas Reservas.
+  it.each([
+    { bolsa: 'externa', persona: 'estUg', esperado: { internos: 1, externos: 0 }, externas: 1, internas: 0 },
+    { bolsa: 'interna', persona: 'estEspol', esperado: { internos: 0, externos: 1 }, externas: 0, internas: 1 },
+  ] as const)(
+    'R12.4 R12.5 R12.8 con el contador en 0 y una reserva $bolsa ya leída, listado y detalle no muestran ese cupo como libre',
+    async ({ persona, esperado, externas, internas }) => {
+      const e = evento({ aforo: 2, cupoExterno: 1 });
+      await repo.crearEvento(e);
+      reservaDirecta(e, personas[persona]);
+      expect(repo.eventos.get(e.id)).toMatchObject({ reservasInternas: 0, reservasExternas: 0 });
+      const token = await login(personas.orgEspol);
+      const conteosEsperados = { ofrecidos: 1, reservasExternas: externas, internas: { reservas: internas, asistencias: 0 } };
+
+      const lista = await misEventos(token);
+      const enLista = lista.proximos.find((x) => x.id === e.id);
+      expect(enLista).toMatchObject({ cupoExterno: 1, cupoInterno: 1, disponibles: esperado, conteos: conteosEsperados });
+      expect(lista.resumen).toMatchObject(conteosEsperados);
+
+      const { estado, texto } = await reservasDe(token, e.id);
+      expect(estado).toBe(200);
+      const detalle = JSON.parse(texto) as { evento: Record<string, unknown>; conteos: Conteos };
+      expect(detalle.evento).toMatchObject({ cupoExterno: 1, cupoInterno: 1, disponibles: esperado });
+      expect(detalle.conteos).toMatchObject(conteosEsperados);
+    },
+  );
 });
