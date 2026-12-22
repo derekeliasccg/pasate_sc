@@ -6,109 +6,33 @@
 // (`scripts/lib/seed-local.ts`): `@pasate/scripts` ya depende de `@pasate/api`, así que
 // importar `scripts` desde `api` crearía una dependencia circular entre workspaces.
 //
-// Requiere `npm run local:db`. Usa una tabla de nombre único que se borra al final, y una
-// contraseña generada al vuelo: no lee el `.env`.
-import { randomUUID } from 'node:crypto';
-import type { AddressInfo } from 'node:net';
+// Requiere `npm run local:db`. El servidor (`apoyo/servidor.ts`) usa una tabla de nombre único
+// que se borra al final, y una contraseña generada al vuelo: no lee el `.env`.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { serve, type ServerType } from '@hono/node-server';
-import { ListTablesCommand, type DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { GetCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
-import { createApp } from '@pasate/api/app';
-import { crearClienteDocumento } from '@pasate/api/config';
-import { RepositorioDynamo } from '@pasate/api/dynamo';
-import { crearIdentidadLocal } from '@pasate/api/identidadLocal';
+import { GetCommand } from '@aws-sdk/lib-dynamodb';
 import { clave } from '@pasate/api/items';
-import { crearLoggerJson } from '@pasate/api/log';
-import { borrarTabla, crearTablaSiNoExiste } from '@pasate/api/tabla';
 import { partesLocales } from '@pasate/core';
 import { crearDatosDemo, ID_CLUB } from '../datos-demo';
-import { crearClienteLocal, endpointLocal } from '../lib/local';
-import { sembrar } from '../lib/seed-local';
+import { levantarServidorPrueba, type OpcionesPedir, type ServidorPrueba } from './apoyo/servidor';
 
-const endpoint = endpointLocal();
-const tabla = `PasateRecorridoPrueba-${Date.now()}-${randomUUID().slice(0, 8)}`;
-// Contraseña generada al vuelo: no es un secreto y no se guarda en ningún archivo.
-const CONTRASENA = `prueba-${randomUUID()}-1a`;
-const ENV_LOCAL = { PASATE_ENTORNO: 'local', PASATE_IDENTIDAD: 'local' };
-const ORIGEN = 'http://localhost:5173';
 const ORGANIZADORA_ESPOL = 'valeria.ortiz@espol.demo.test';
 const ESTUDIANTE_UG = 'lucia.mendoza@ug.demo.test';
 
-let cliente: DynamoDBClient;
-let doc: DynamoDBDocumentClient;
-let servidor: ServerType | undefined;
-let base: string;
+let entorno: ServidorPrueba | undefined;
 
-async function pedir(ruta: string, init: { metodo?: string; token?: string; cuerpo?: unknown } = {}) {
-  const res = await fetch(`${base}${ruta}`, {
-    method: init.metodo ?? (init.cuerpo === undefined ? 'GET' : 'POST'),
-    headers: {
-      ...(init.cuerpo === undefined ? {} : { 'content-type': 'application/json' }),
-      ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
-    },
-    ...(init.cuerpo === undefined ? {} : { body: JSON.stringify(init.cuerpo) }),
-  });
-  const texto = await res.text();
-  return { estado: res.status, cuerpo: (texto === '' ? null : JSON.parse(texto)) as Record<string, any> };
+function servidor(): ServidorPrueba {
+  if (!entorno) throw new Error('El servidor de prueba no arrancó.');
+  return entorno;
 }
-
-async function iniciarSesion(correo: string): Promise<string> {
-  const r = await pedir('/local/auth/login', { cuerpo: { correo, contrasena: CONTRASENA } });
-  expect(r.estado, `login de ${correo}`).toBe(200);
-  return r.cuerpo.token as string;
-}
-
-function escuchar(app: ReturnType<typeof createApp>): Promise<{ servidor: ServerType; puerto: number }> {
-  return new Promise((resolve, reject) => {
-    const s = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, (info: AddressInfo) =>
-      resolve({ servidor: s, puerto: info.port }),
-    );
-    s.once('error', reject);
-  });
-}
-
-function cerrar(s: ServerType): Promise<void> {
-  return new Promise((resolve) => {
-    if ('closeAllConnections' in s) s.closeAllConnections();
-    s.close(() => resolve());
-  });
-}
+const pedir = (ruta: string, init?: OpcionesPedir) => servidor().pedir(ruta, init);
+const iniciarSesion = (correo: string) => servidor().iniciarSesion(correo);
 
 beforeAll(async () => {
-  cliente = crearClienteLocal(endpoint);
-  try {
-    await cliente.send(new ListTablesCommand({ Limit: 1 }));
-  } catch (e) {
-    const detalle = e instanceof Error ? e.message || e.name : String(e);
-    throw new Error(`DynamoDB Local no responde en ${endpoint} (${detalle}). Arráncalo con \`npm run local:db\`.`);
-  }
-  await crearTablaSiNoExiste(cliente, tabla);
-  doc = crearClienteDocumento(cliente);
-  await sembrar(doc, tabla, { ahora: new Date(), contrasena: CONTRASENA });
-
-  const repo = new RepositorioDynamo(doc, tabla);
-  const reloj = () => new Date();
-  const identidad = crearIdentidadLocal({ credenciales: repo, reloj, env: ENV_LOCAL });
-  const app = createApp({
-    repo,
-    identidad: identidad.resolver,
-    rutasIdentidadLocal: identidad.rutas,
-    reloj,
-    log: crearLoggerJson(() => undefined),
-    origenWeb: ORIGEN,
-  });
-  const r = await escuchar(app);
-  servidor = r.servidor;
-  base = `http://127.0.0.1:${r.puerto}`;
+  entorno = await levantarServidorPrueba('PasateRecorridoPrueba');
 });
 
 afterAll(async () => {
-  if (servidor) await cerrar(servidor);
-  if (cliente) {
-    await borrarTabla(cliente, tabla).catch(() => undefined);
-    cliente.destroy();
-  }
+  await entorno?.cerrar();
 });
 
 describe('Recorrido mínimo por HTTP contra el servidor local', () => {
@@ -161,6 +85,7 @@ describe('Recorrido mínimo por HTTP contra el servidor local', () => {
     });
     const eventoId = r.cuerpo.evento.id as string;
 
+    const { doc, tabla } = servidor();
     const item = await doc.send(new GetCommand({ TableName: tabla, Key: clave.evento(eventoId), ConsistentRead: true }));
     expect(item.Item).toMatchObject({ clubId: ID_CLUB.ESPOL, universidadAnfitriona: 'ESPOL', reservasInternas: 0, reservasExternas: 0 });
   });
@@ -192,6 +117,7 @@ describe('Recorrido mínimo por HTTP contra el servidor local', () => {
     expect(repetida.estado).toBe(409);
     expect(repetida.cuerpo.codigo).toBe('YA_RESERVADO');
 
+    const { doc, tabla } = servidor();
     const item = await doc.send(new GetCommand({ TableName: tabla, Key: clave.evento(eventoId), ConsistentRead: true }));
     expect(item.Item).toMatchObject({ reservasExternas: 1, reservasInternas: 0 });
   });
