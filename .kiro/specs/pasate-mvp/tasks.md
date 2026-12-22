@@ -250,7 +250,7 @@ Reglas de ejecución:
     - **Validates: Requirements 13.4**
 
 - [ ] 12. UI y accesibilidad con `impeccable`
-  - [ ] 12.1 Definir el Sistema_Visual
+  - [x] 12.1 Definir el Sistema_Visual
     - Ejecutar `impeccable init` (PRODUCT.md) y `shape` en modo Operate para el catálogo, la ficha y el panel
     - Crear `estilos/tokens.css` y los componentes base: `Boton`, `Campo`, `Etiqueta`, `Tarjeta`, `EstadoVacio`, `Esqueleto`, `AvisoError`, `Insignia` (Demo), `BarraNav` y `AvatarIniciales`
     - Asignar a cada universidad un color de plataforma acompañado del nombre en texto
